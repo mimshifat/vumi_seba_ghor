@@ -14,7 +14,7 @@ void main() {
     test('চাঁপাইনবাবগঞ্জ সদর উপজেলার সকল ইউনিয়ন ও পৌর ভূমি অফিসের জন্য মৌজা ম্যাপিং বিদ্যমান', () {
       expect(OfficeMouzaData.officeMouzaMap.isNotEmpty, true);
       expect(OfficeMouzaData.officeMouzaMap.containsKey('পৌর ভূমি অফিস, চাঁপাইনবাবগঞ্জ'), true);
-      expect(OfficeMouzaData.officeMouzaMap['পৌর ভূমি অফিস, চাঁপাইনবাবগঞ্জ']!.length, greaterThanOrEqualTo(30));
+      expect(OfficeMouzaData.officeMouzaMap['পৌর ভূমি অফিস, চাঁপাইনবাবগঞ্জ']!.length, 24);
 
       // সদর উপজেলার ১৪টি ইউনিয়ন ভূমি অফিস
       expect(OfficeMouzaData.officeMouzaMap.containsKey('ইউনিয়ন ভূমি অফিস, আলাতূলী'), true);
@@ -32,9 +32,21 @@ void main() {
       expect(OfficeMouzaData.officeMouzaMap.containsKey('ইউনিয়ন ভূমি অফিস, শাহজাহানপুর'), true);
       expect(OfficeMouzaData.officeMouzaMap.containsKey('ইউনিয়ন ভূমি অফিস, সুন্দরপুর'), true);
 
-      // বালিয়াডাঙ্গার পূর্ণাঙ্গ মৌজা তালিকা যাচাই
+      // সরকারি ওয়েবসাইট ও তথ্য বাতায়ন অনুযায়ী সুনির্দিষ্ট মৌজা সংখ্যা যাচাই
+      expect(OfficeMouzaData.officeMouzaMap['ইউনিয়ন ভূমি অফিস, ইসলামপুর']!.length, 7);
+      expect(OfficeMouzaData.officeMouzaMap['ইউনিয়ন ভূমি অফিস, রানীহাটি']!.length, 3);
+      expect(OfficeMouzaData.officeMouzaMap['ইউনিয়ন ভূমি অফিস, দেবীনগর']!.length, 2);
+      expect(OfficeMouzaData.officeMouzaMap['ইউনিয়ন ভূমি অফিস, নারায়ণপুর']!.length, 6);
+      expect(OfficeMouzaData.officeMouzaMap['ইউনিয়ন ভূমি অফিস, বারঘরিয়া']!.length, 3);
+      expect(OfficeMouzaData.officeMouzaMap['ইউনিয়ন ভূমি অফিস, সুন্দরপুর']!.length, 11);
+      expect(OfficeMouzaData.officeMouzaMap['ইউনিয়ন ভূমি অফিস, গোবরাতলা']!.length, 33);
+      expect(OfficeMouzaData.officeMouzaMap['ইউনিয়ন ভূমি অফিস, ঝিলিম']!.length, 49);
+      expect(OfficeMouzaData.officeMouzaMap['ইউনিয়ন ভূমি অফিস, বালিয়াডাঙ্গা']!.length, 19);
+      expect(OfficeMouzaData.officeMouzaMap['ইউনিয়ন ভূমি অফিস, আলাতুলী']!.length, 19);
+
+      // বালিয়াডাঙ্গার সরকারি প্রমিত মৌজা তালিকা যাচাই
       final baliadangaMouzas = OfficeMouzaData.officeMouzaMap['ইউনিয়ন ভূমি অফিস, বালিয়াডাঙ্গা']!;
-      expect(baliadangaMouzas.length, greaterThanOrEqualTo(30));
+      expect(baliadangaMouzas.length, 19);
       expect(baliadangaMouzas.contains('বালিয়াডাঙ্গা'), true);
       expect(baliadangaMouzas.contains('রামজীবনপুর'), true);
       expect(baliadangaMouzas.contains('শ্রীরামপুর'), true);
@@ -51,11 +63,13 @@ void main() {
 
     test('নির্দিষ্ট অফিসের অধীনস্থ মৌজা সঠিকভাবে লোড হয়', () {
       final barghariaMouzas = OfficeMouzaData.getMouzasForOffice('ইউনিয়ন ভূমি অফিস, বারঘরিয়া');
+      expect(barghariaMouzas.length, 3);
       expect(barghariaMouzas.contains('বারঘরিয়া'), true);
       expect(barghariaMouzas.contains('লাহারপুর'), true);
       expect(barghariaMouzas.contains('চামাগ্রাম'), true);
 
       final pourashavaMouzas = OfficeMouzaData.getMouzasForOffice('পৌর ভূমি অফিস, চাঁপাইনবাবগঞ্জ');
+      expect(pourashavaMouzas.length, 24);
       expect(pourashavaMouzas.contains('হুজরাপুর'), true);
       expect(pourashavaMouzas.contains('দাউদপুর'), true);
       expect(pourashavaMouzas.contains('নিমগাছী'), true);
@@ -63,13 +77,13 @@ void main() {
 
     test('উপজেলা বা জেলা পর্যায়ের অফিসের জন্য উপজেলার সকল মৌজা উন্মুক্ত থাকে', () {
       final sadarMouzas = OfficeMouzaData.getMouzasForOffice('উপজেলা ভূমি অফিস, চাঁপাইনবাবগঞ্জ সদর');
-      expect(sadarMouzas.length, greaterThanOrEqualTo(100));
+      expect(sadarMouzas.length, greaterThanOrEqualTo(170));
       expect(sadarMouzas.contains('হুজরাপুর'), true);
       expect(sadarMouzas.contains('বারঘরিয়া'), true);
       expect(sadarMouzas.contains('মহারাজপুর'), true);
       expect(sadarMouzas.contains('বালিয়াডাঙ্গা'), true);
       expect(sadarMouzas.contains('রামজীবনপুর'), true);
-      expect(sadarMouzas.contains('ঝিলিম (জে.এল নং ৬৭)'), true);
+      expect(sadarMouzas.contains('ঝিলিম'), true);
     });
 
     test('কাস্টম মৌজা যোগ করলে তালিকার সাথে সমন্বিত হয়', () {
@@ -95,16 +109,16 @@ void main() {
       expect(afterDelete.contains('লাহারপুর'), true);
     });
 
-    test('আলাতুলী এবং আলাতূলী বানানভেদে সঠিক ১৯টি মৌজা লোড হয়, কোনোভাবেই ৫২৯টি নয়', () {
+    test('আলাতুলী এবং আলাতূলী বানানভেদে সঠিক ১৯টি মৌজা লোড হয়, কোনোভাবেই পুরো উপজেলার সকল মৌজা নয়', () {
       final mouzasHraswa = OfficeMouzaData.getMouzasForOffice('ইউনিয়ন ভূমি অফিস, আলাতুলী');
       final mouzasDirgha = OfficeMouzaData.getMouzasForOffice('ইউনিয়ন ভূমি অফিস, আলাতূলী');
 
       expect(mouzasHraswa.length, 19);
       expect(mouzasDirgha.length, 19);
-      expect(mouzasHraswa.length, isNot(529));
+      expect(mouzasHraswa.length, isNot(OfficeMouzaData.allUpazilaMouzas.length));
     });
 
-    test('অপরিচিত বা কাস্টম ইউনিয়ন অফিসে ৫২৯টি সদর মৌজা ওভারফ্লো করে না', () {
+    test('অপরিচিত বা কাস্টম ইউনিয়ন অফিসে পুরো সদর মৌজা ওভারফ্লো করে না', () {
       final res = OfficeMouzaData.getMouzasForOffice('ইউনিয়ন ভূমি অফিস, অজানা কোনো ইউনিয়ন');
       expect(res.isEmpty, true);
     });
@@ -116,7 +130,7 @@ void main() {
       }
     });
 
-    test('উপজেলা ও জেলা পর্যায়ের সকল অফিস স্বয়ংক্রিয়ভাবে শনাক্ত হয় এবং ৫২৯টি মৌজা থাকে', () {
+    test('উপজেলা ও জেলা পর্যায়ের সকল অফিস স্বয়ংক্রিয়ভাবে শনাক্ত হয়', () {
       expect(OfficeMouzaData.isDistrictOrUpazilaOffice('উপজেলা ভূমি অফিস, চাঁপাইনবাবগঞ্জ সদর'), true);
       expect(OfficeMouzaData.isDistrictOrUpazilaOffice('উপজেলা সেটেলমেন্ট অফিস, চাঁপাইনবাবগঞ্জ সদর'), true);
       expect(OfficeMouzaData.isDistrictOrUpazilaOffice('জেলা প্রশাসকের কার্যালয়, চাঁপাইনবাবগঞ্জ'), true);

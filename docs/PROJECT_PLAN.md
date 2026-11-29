@@ -832,7 +832,7 @@ The application is complete when:
 - [x] Application CRUD with all fields (including mouza) works
 - [x] Reference person management (list, profile, aggregated stats, inline selector) works
 - [x] Status changes create history records
-- [x] Person and office/mouza management works (Chapainawabganj Sadar 19 offices & 529 cadastral mouzas with full CRUD and phonetic normalization)
+- [x] Person and office/mouza management works (Chapainawabganj Sadar 19 offices & official government cadastral mouzas with full CRUD and phonetic normalization)
 - [x] Payment and expense recording works
 - [x] Financial calculations are accurate (integer math)
 - [x] Dashboard shows real aggregated data
