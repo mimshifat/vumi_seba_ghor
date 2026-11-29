@@ -26,6 +26,8 @@ final discoveredPcsStreamProvider =
 /// সার্ভার সার্ভিস প্রোভাইডার
 final syncServerServiceProvider = Provider<SyncServerService>((ref) {
   if (SyncServerService.currentRunningInstance != null) {
+    final backupRepo = ref.watch(backupRepositoryProvider);
+    SyncServerService.currentRunningInstance!.updateDatabase(backupRepo.db);
     return SyncServerService.currentRunningInstance!;
   }
   final backupRepo = ref.watch(backupRepositoryProvider);

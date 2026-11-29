@@ -22,11 +22,17 @@ import '../datasources/telegram_config_store.dart';
 /// - করাপ্ট বা ভুল ফাইলে লাইভ ডাটা ধ্বংস হওয়া থেকে ১০০% সুরক্ষা (Safety Archive Snapshot & Automatic Rollback)।
 /// - টেলিগ্রাম বট ক্লাউড ব্যাকআপ ইন্টিগ্রেশন (বট ক্রেডেনশিয়াল SQLite-এর বাইরে নিরাপদ App-Private স্টোরেজে সংরক্ষিত)।
 class BackupRepository {
-  final AppDatabase _db;
+  AppDatabase _db;
   final TelegramConfigStore _configStore;
 
   BackupRepository(this._db, {TelegramConfigStore? configStore})
       : _configStore = configStore ?? TelegramConfigStore.instance;
+
+  AppDatabase get db => _db;
+
+  void updateDatabase(AppDatabase newDb) {
+    _db = newDb;
+  }
 
   TelegramConfigStore get configStore => _configStore;
 
@@ -171,18 +177,24 @@ class BackupRepository {
     await _db.close();
 
     try {
-      // ৬. অপ্রয়োজনীয় WAL ও SHM ডিলিট করা
-      if (walFile.existsSync()) walFile.deleteSync();
-      if (shmFile.existsSync()) shmFile.deleteSync();
-
-      // ৭. স্টেজিং ফাইল থেকে মূল লাইভ ডেটাবেজে সোয়াপ
-      stagingFile.copySync(liveDbFile.path);
+      // ৬ ও ৭. উইন্ডোজে ফাইল হ্যান্ডেল মুক্ত হওয়ার জন্য সেফ রিট্রাই সোয়াপ
+      for (int attempt = 0; attempt < 5; attempt++) {
+        try {
+          if (walFile.existsSync()) walFile.deleteSync();
+          if (shmFile.existsSync()) shmFile.deleteSync();
+          stagingFile.copySync(liveDbFile.path);
+          break;
+        } catch (e) {
+          if (attempt == 4) rethrow;
+          await Future.delayed(const Duration(milliseconds: 100));
+        }
+      }
       if (stagingFile.existsSync()) stagingFile.deleteSync();
 
       // ৮. পোস্ট-ইন্টিগ্রিটি যাচাই
       final postValidation = await validateFileInIsolate(liveDbFile.path);
       if (!postValidation.isValid) {
-        throw Exception('পোস্ট-ইন্টিগ্রিটি চেক ব্যর্থ হয়েছে।');
+        throw AppFailure.corruptBackup(postValidation.errorMessage);
       }
 
       // ৯. নতুন লাইভ ডেটাবেজ সংযোগ তৈরি
@@ -208,16 +220,28 @@ class BackupRepository {
         } catch (_) {}
       }
 
+      // অভ্যন্তরীণ ডেটাবেজ রেফারেন্স অবিলম্বে আপডেট করা (যাতে পরবর্তী ব্যাকআপ/রিস্টোরে লাইভ ডেটাবেজ ব্যবহৃত হয়)
+      _db = newDb;
+
       // ১২. কলব্যাকের মাধ্যমে নতুন সংযোগ নোটিফাই
       onDatabaseReopened(newDb);
     } catch (e) {
       // স্বয়ংক্রিয় রোলব্যাক (Auto-Rollback on failure)
       try {
         if (preRestoreBackup.existsSync()) {
-          if (walFile.existsSync()) walFile.deleteSync();
-          if (shmFile.existsSync()) shmFile.deleteSync();
-          preRestoreBackup.copySync(liveDbFile.path);
-          preRestoreBackup.deleteSync();
+          for (int attempt = 0; attempt < 5; attempt++) {
+            try {
+              if (walFile.existsSync()) walFile.deleteSync();
+              if (shmFile.existsSync()) shmFile.deleteSync();
+              preRestoreBackup.copySync(liveDbFile.path);
+              preRestoreBackup.deleteSync();
+              break;
+            } catch (_) {
+              if (attempt < 4) {
+                await Future.delayed(const Duration(milliseconds: 100));
+              }
+            }
+          }
         }
       } catch (_) {}
 
@@ -225,11 +249,12 @@ class BackupRepository {
       try {
         final restoredDb =
             databaseOpener != null ? databaseOpener() : AppDatabase.open();
+        _db = restoredDb;
         onDatabaseReopened(restoredDb);
       } catch (_) {}
 
       if (e is AppFailure) rethrow;
-      throw AppFailure.corruptBackup(e);
+      throw AppFailure.fromException(e);
     } finally {
       if (stagingFile.existsSync()) {
         try {

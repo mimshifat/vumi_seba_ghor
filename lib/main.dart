@@ -120,6 +120,8 @@ class AppRootState extends State<AppRoot> {
   Key _scopeKey = UniqueKey();
   SyncServerService? _backgroundSyncServer;
 
+  AppDatabase get currentDb => _currentDb;
+
   @override
   void initState() {
     super.initState();
@@ -168,6 +170,7 @@ class AppRootState extends State<AppRoot> {
       _currentDb = newDb;
       _scopeKey = UniqueKey();
     });
+    _backgroundSyncServer?.updateDatabase(newDb);
   }
 
   /// পুরো উইজেট ট্রি পুনরায় তৈরি করে।

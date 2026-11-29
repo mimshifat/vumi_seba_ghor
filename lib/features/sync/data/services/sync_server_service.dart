@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../../../../core/database/app_database.dart';
+import '../../../../core/errors/app_failure.dart';
 import '../../../backup/data/repositories/backup_repository.dart';
 import '../../domain/models/sync_result.dart';
 import 'sync_discovery_service.dart';
@@ -40,6 +41,11 @@ class SyncServerService {
   String get pin => _pin;
   DateTime? get lastSyncTime => _lastSyncTime;
   Stream<SyncResult> get syncEventsStream => _syncEventsController.stream;
+
+  /// লাইভ ডেটাবেজ সংযোগ আপডেট করা (সোয়াপ বা রিস্টোরের পর)
+  void updateDatabase(AppDatabase newDb) {
+    _backupRepo.updateDatabase(newDb);
+  }
 
   void setPin(String newPin) {
     if (newPin.trim().length >= 4) {
@@ -329,13 +335,18 @@ class SyncServerService {
           'timestamp': _lastSyncTime!.toIso8601String(),
         }));
       } catch (e) {
-        final failResult = SyncResult.failure(e.toString());
+        final errorMsg = e is AppFailure
+            ? e.message
+            : (e.toString().startsWith('Exception: ')
+                ? e.toString().substring(11)
+                : e.toString());
+        final failResult = SyncResult.failure(errorMsg);
         _syncEventsController.add(failResult);
 
         response.statusCode = HttpStatus.badRequest;
         response.write(jsonEncode({
           'success': false,
-          'message': e.toString(),
+          'message': errorMsg,
         }));
       } finally {
         if (sink != null) {

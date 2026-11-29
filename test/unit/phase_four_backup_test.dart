@@ -177,6 +177,41 @@ void main() {
       await reopenedDb!.close();
     });
 
+    test('পরপর একাধিকবার ব্যাকআপ রিস্টোর করলে কোনো ফাইল লক সমস্যা ছাড়াই সফল হয়', () async {
+      final exportDir = Directory('${tempDir.path}/exports_multi');
+      final backupFile = await repo.exportBackup(
+        customDestinationDir: exportDir.path,
+      );
+
+      // ১ম রিস্টোর
+      AppDatabase? reopenedDb1;
+      await repo.restoreBackup(
+        backupFile.path,
+        customLiveDbFile: liveDbFile,
+        databaseOpener: () => AppDatabase(NativeDatabase(liveDbFile)),
+        onDatabaseReopened: (newDb) {
+          reopenedDb1 = newDb;
+        },
+      );
+      expect(reopenedDb1, isNotNull);
+      expect(repo.db, equals(reopenedDb1));
+
+      // ২য় রিস্টোর (একই রিপোজিটরি দিয়ে পরপর আবার রিস্টোর চেষ্টা - যা পূর্বে locked ফাইলের কারণে corruptBackup দিত)
+      AppDatabase? reopenedDb2;
+      await repo.restoreBackup(
+        backupFile.path,
+        customLiveDbFile: liveDbFile,
+        databaseOpener: () => AppDatabase(NativeDatabase(liveDbFile)),
+        onDatabaseReopened: (newDb) {
+          reopenedDb2 = newDb;
+        },
+      );
+      expect(reopenedDb2, isNotNull);
+      expect(repo.db, equals(reopenedDb2));
+
+      await reopenedDb2!.close();
+    });
+
     test('নষ্ট ব্যাকআপ ফাইল দিয়ে রিস্টোর চেষ্টা করলে তা প্রত্যাখ্যাত হয় এবং বর্তমান তথ্য অক্ষত থাকে', () async {
       final appsBefore = await db.select(db.applications).get();
       final originalCount = appsBefore.length;
