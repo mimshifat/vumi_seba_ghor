@@ -189,4 +189,23 @@ class LandPortalHelper {
 })();
 ''';
   }
+
+  /// পোর্টাল সেশন পরিষ্কারের সময় কেবল ভূমি পোর্টাল ও সংশ্লিষ্ট SSO ডোমেইনের অরিজিনগুলো দেয়,
+  /// যাতে ব্রাউজারের অন্যান্য থার্ড-পার্টি কুকি অকারণে মুছে না যায়।
+  static List<String> portalSessionOrigins(String initialUrl) {
+    final origins = <String>{
+      'https://lsg-land-owner.land.gov.bd',
+      'https://land.gov.bd',
+      'https://www.mygov.bd',
+      'https://mygov.bd',
+    };
+    final parsed = Uri.tryParse(initialUrl.trim());
+    if (parsed != null &&
+        (parsed.scheme == 'http' || parsed.scheme == 'https') &&
+        parsed.host.isNotEmpty) {
+      final portPart = parsed.hasPort ? ':${parsed.port}' : '';
+      origins.add('${parsed.scheme}://${parsed.host}$portPart');
+    }
+    return origins.toList(growable: false);
+  }
 }

@@ -169,19 +169,82 @@ class _LandPortalWebViewScreenState
 
   Future<void> _clearWebStorageAndCookiesSafely() async {
     try {
+      final origins = LandPortalHelper.portalSessionOrigins(widget.initialUrl);
       if (!kIsWeb && Platform.isWindows) {
         if (_sharedWindowsWebViewEnvironment != null) {
-          await CookieManager.instance(
+          final manager = CookieManager.instance(
             webViewEnvironment: _sharedWindowsWebViewEnvironment,
-          ).deleteAllCookies().timeout(_sessionClearTimeout);
+          );
+          await _clearWindowsPortalCookies(manager, origins)
+              .timeout(_sessionClearTimeout);
         }
         return;
       }
-      await Future.wait([
-        CookieManager.instance().deleteAllCookies(),
-        WebStorageManager.instance().deleteAllData(),
-      ]).timeout(_sessionClearTimeout);
+
+      final manager = CookieManager.instance();
+      final storage = WebStorageManager.instance();
+      final tasks = <Future<dynamic>>[
+        for (final origin in origins) ...[
+          manager.deleteCookies(url: WebUri(origin)),
+          if (origin.endsWith('land.gov.bd'))
+            manager.deleteCookies(url: WebUri(origin), domain: '.land.gov.bd'),
+          if (origin.endsWith('mygov.bd'))
+            manager.deleteCookies(url: WebUri(origin), domain: '.mygov.bd'),
+          if (Platform.isAndroid) storage.deleteOrigin(origin: origin),
+        ],
+      ];
+      if (Platform.isIOS || Platform.isMacOS) {
+        tasks.add(_clearDarwinPortalStorage(storage, origins));
+      }
+      await Future.wait(tasks).timeout(_sessionClearTimeout);
     } catch (_) {}
+  }
+
+  Future<void> _clearDarwinPortalStorage(
+    WebStorageManager storage,
+    List<String> origins,
+  ) async {
+    final hosts = origins
+        .map((o) => Uri.tryParse(o)?.host.toLowerCase())
+        .whereType<String>()
+        .toSet();
+    final records = await storage.fetchDataRecords(
+      dataTypes: WebsiteDataType.ALL,
+    );
+    final portalRecords = records.where((r) {
+      final name = r.displayName?.toLowerCase() ?? '';
+      return name == 'land.gov.bd' ||
+          name.endsWith('.land.gov.bd') ||
+          name == 'mygov.bd' ||
+          name.endsWith('.mygov.bd') ||
+          hosts.contains(name);
+    }).toList();
+    if (portalRecords.isNotEmpty) {
+      await storage.removeDataFor(
+        dataTypes: WebsiteDataType.ALL,
+        dataRecords: portalRecords,
+      );
+    }
+  }
+
+  /// Windows WebView2-এ `deleteCookies` খালি লিস্ট পেলে কলব্যাক ফেরত দেয় না,
+  /// তাই আগে `getCookies` দিয়ে শুধু উপস্থিত পোর্টাল কুকিগুলো ধরে ডিলিট করা হয়।
+  Future<void> _clearWindowsPortalCookies(
+    CookieManager manager,
+    List<String> origins,
+  ) async {
+    for (final origin in origins) {
+      final uri = WebUri(origin);
+      final cookies = await manager.getCookies(url: uri);
+      for (final cookie in cookies) {
+        await manager.deleteCookie(
+          url: uri,
+          name: cookie.name,
+          domain: cookie.domain,
+          path: cookie.path ?? '/',
+        );
+      }
+    }
   }
 
   Future<void> _prepareSession() async {
@@ -280,7 +343,9 @@ class _LandPortalWebViewScreenState
       preferredContentMode: useDesktop
           ? UserPreferredContentMode.DESKTOP
           : UserPreferredContentMode.MOBILE,
-      userAgent: useDesktop ? _desktopUserAgent : null,
+      // Windows WebView2 নিজেই আসল ডেস্কটপ User-Agent ব্যবহার করে; পুরনো হার্ডকোডেড
+      // UA দিলে রানটাইম ইঞ্জিন ও Sec-CH-UA হেডারের সাথে অমিল হয়।
+      userAgent: (!isWindows && _isDesktopMode) ? _desktopUserAgent : null,
     );
   }
 
@@ -612,7 +677,11 @@ class _LandPortalWebViewScreenState
           throw Exception('অসমর্থিত ডাউনলোড লিংক।');
         }
 
-        final cookies = await CookieManager.instance()
+        final cookies = await CookieManager.instance(
+          webViewEnvironment: !kIsWeb && Platform.isWindows
+              ? _sharedWindowsWebViewEnvironment
+              : null,
+        )
             .getCookies(url: request.url)
             .timeout(const Duration(seconds: 3), onTimeout: () => const []);
         final cookieHeader = cookies
@@ -1409,21 +1478,22 @@ class _LandPortalWebViewScreenState
                     title: Text('পেজ প্রিন্ট / PDF সেভ'),
                   ),
                 ),
-                PopupMenuItem(
-                  value: 'desktop',
-                  child: ListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    leading: Icon(
-                      _isDesktopMode
-                          ? Icons.phone_android_rounded
-                          : Icons.desktop_windows_rounded,
-                    ),
-                    title: Text(
-                      _isDesktopMode ? 'মোবাইল ভিউ চালু করুন' : 'ডেস্কটপ ভিউ চালু করুন',
+                if (kIsWeb || !Platform.isWindows)
+                  PopupMenuItem(
+                    value: 'desktop',
+                    child: ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      leading: Icon(
+                        _isDesktopMode
+                            ? Icons.phone_android_rounded
+                            : Icons.desktop_windows_rounded,
+                      ),
+                      title: Text(
+                        _isDesktopMode ? 'মোবাইল ভিউ চালু করুন' : 'ডেস্কটপ ভিউ চালু করুন',
+                      ),
                     ),
                   ),
-                ),
                 const PopupMenuItem(
                   value: 'clear_session',
                   child: ListTile(

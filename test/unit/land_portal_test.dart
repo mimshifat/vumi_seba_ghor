@@ -110,6 +110,28 @@ void main() {
         isNull,
       );
     });
+
+    test('portalSessionOrigins কেবল পোর্টাল ও সংশ্লিষ্ট SSO ডোমেইন ফেরত দেয়', () {
+      final defaultOrigins = LandPortalHelper.portalSessionOrigins(
+        LandPortalHelper.lsgLoginUrl,
+      );
+      expect(
+        defaultOrigins,
+        containsAll(<String>[
+          'https://lsg-land-owner.land.gov.bd',
+          'https://land.gov.bd',
+          'https://www.mygov.bd',
+          'https://mygov.bd',
+        ]),
+      );
+      expect(defaultOrigins.length, 4);
+
+      final customOrigins = LandPortalHelper.portalSessionOrigins(
+        'https://mutation.land.gov.bd/application/123',
+      );
+      expect(customOrigins, contains('https://mutation.land.gov.bd'));
+      expect(customOrigins.length, 5);
+    });
   });
 
   group('Portal Credentials Database Persistence Tests', () {
