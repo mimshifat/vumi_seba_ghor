@@ -29,6 +29,20 @@ class ApplicationListScreen extends ConsumerStatefulWidget {
 }
 
 class _ApplicationListScreenState extends ConsumerState<ApplicationListScreen> {
+  static const List<String> _beforeHearingStatusFilters = [
+    'আবেদন',
+    'প্রস্তাব প্রেরণ',
+  ];
+
+  static const List<String> _afterHearingStatusFilters = [
+    'মঞ্জুর',
+    'নামঞ্জুর',
+    'ডিসিআর প্রস্তুত',
+    'অপেক্ষমাণ',
+    'আপত্তি',
+    'সংশোধন প্রয়োজন',
+  ];
+
   final _searchController = TextEditingController();
   late FilterCriteria _criteria;
 
@@ -45,20 +59,28 @@ class _ApplicationListScreenState extends ConsumerState<ApplicationListScreen> {
         quickKey != 'has_due' &&
         quickKey != 'completed';
 
-    _criteria = FilterCriteria(
-      selectedStatus: isCustomStatus ? widget.initialStatusFilter : null,
-    );
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (widget.initialStatusFilter != null) {
+    if (widget.initialStatusFilter != null) {
+      _criteria = FilterCriteria(
+        selectedStatus: isCustomStatus ? widget.initialStatusFilter : null,
+      );
+      WidgetsBinding.instance.addPostFrameCallback((_) {
         final notifier = ref.read(applicationFilterProvider.notifier);
         notifier.setQuickFilterKey(quickKey);
-        if (isCustomStatus) {
-          notifier.setSelectedStatus(widget.initialStatusFilter);
-        } else {
-          notifier.setSelectedStatus(null);
-        }
-      }
-    });
+        notifier.setSelectedStatus(
+          isCustomStatus ? widget.initialStatusFilter : null,
+        );
+      });
+    } else {
+      final existing = ref.read(applicationFilterProvider);
+      _searchController.text = existing.searchQuery;
+      _criteria = FilterCriteria(
+        selectedStatus: existing.selectedStatus,
+        selectedWorkType: existing.selectedWorkType,
+        selectedOffice: existing.selectedOffice,
+        dueStatus: existing.dueStatus,
+        sortBy: existing.sortBy,
+      );
+    }
   }
 
   @override
@@ -71,6 +93,22 @@ class _ApplicationListScreenState extends ConsumerState<ApplicationListScreen> {
     if (status == 'সম্পন্ন') return 'completed';
     if (status == 'শুনানি') return 'hearing';
     return status;
+  }
+
+  String? _quickKeyToStatus(String? quickKey) {
+    switch (quickKey) {
+      case 'hearing':
+        return 'শুনানি';
+      case 'completed':
+        return 'সম্পন্ন';
+      case null:
+      case 'all':
+      case 'ongoing':
+      case 'has_due':
+        return null;
+      default:
+        return quickKey;
+    }
   }
 
   void _openFilterBottomSheet() {
@@ -94,9 +132,22 @@ class _ApplicationListScreenState extends ConsumerState<ApplicationListScreen> {
             .toList() ??
         DemoStore.offices.map((o) => o.name).toList();
 
+    final filterState = ref.read(applicationFilterProvider);
+    final sheetInitialCriteria = FilterCriteria(
+      selectedStatus: _criteria.selectedStatus ??
+          _quickKeyToStatus(filterState.quickFilterKey),
+      selectedWorkType: _criteria.selectedWorkType,
+      selectedOffice: _criteria.selectedOffice,
+      dueStatus: (_criteria.dueStatus == 'all' &&
+              filterState.quickFilterKey == 'has_due')
+          ? 'has_due'
+          : _criteria.dueStatus,
+      sortBy: _criteria.sortBy,
+    );
+
     FilterBottomSheet.show(
       context,
-      initialCriteria: _criteria,
+      initialCriteria: sheetInitialCriteria,
       availableStatuses: DemoStore.statuses,
       availableWorkTypes: workTypes,
       availableOffices: offices,
@@ -111,9 +162,12 @@ class _ApplicationListScreenState extends ConsumerState<ApplicationListScreen> {
         } else {
           final currentQuick =
               ref.read(applicationFilterProvider).quickFilterKey;
-          if (currentQuick != 'all' &&
-              currentQuick != 'ongoing' &&
-              currentQuick != 'has_due') {
+          if (updated.dueStatus == 'has_due') {
+            if (currentQuick != 'ongoing') {
+              notifier.setQuickFilterKey('has_due');
+            }
+          } else if (currentQuick == 'has_due' ||
+              (currentQuick != 'all' && currentQuick != 'ongoing')) {
             notifier.setQuickFilterKey('all');
           }
         }
@@ -128,17 +182,28 @@ class _ApplicationListScreenState extends ConsumerState<ApplicationListScreen> {
     final filteredApps = ref.watch(filteredApplicationsProvider);
     final filterState = ref.watch(applicationFilterProvider);
 
+    final statusCounts = <String, int>{};
+    for (final app in allApps) {
+      final st = app.application.status;
+      statusCounts[st] = (statusCounts[st] ?? 0) + 1;
+    }
+
     final ongoingCount = allApps
         .where((a) =>
             a.application.status != 'সম্পন্ন' &&
             a.application.status != 'নামঞ্জুর' &&
             a.application.status != 'বাতিল')
         .length;
-    final hearingCount =
-        allApps.where((a) => a.application.status == 'শুনানি').length;
+    final hearingCount = statusCounts['শুনানি'] ?? 0;
     final dueCount = allApps.where((a) => a.effectiveDue.isPositive).length;
-    final completedCount =
-        allApps.where((a) => a.application.status == 'সম্পন্ন').length;
+    final completedCount = statusCounts['সম্পন্ন'] ?? 0;
+    final remainingStatuses = DemoStore.statuses
+        .where((s) =>
+            s != 'শুনানি' &&
+            s != 'সম্পন্ন' &&
+            !_beforeHearingStatusFilters.contains(s) &&
+            !_afterHearingStatusFilters.contains(s))
+        .toList();
     final pendingProposalCount =
         ref.watch(pendingProposalCandidatesStreamProvider).valueOrNull?.length ??
             0;
@@ -259,47 +324,52 @@ class _ApplicationListScreenState extends ConsumerState<ApplicationListScreen> {
                           color: AppColors.primary,
                           currentKey: filterState.quickFilterKey,
                         ),
-                        _buildQuickFilterPill(
-                          key: 'ongoing',
-                          label:
-                              'চলমান (${BengaliDigits.toBengali(ongoingCount)})',
-                          color: AppColors.primary,
-                          currentKey: filterState.quickFilterKey,
-                        ),
-                        _buildQuickFilterPill(
-                          key: 'hearing',
-                          label:
-                              'শুনানি (${BengaliDigits.toBengali(hearingCount)})',
-                          color: const Color(0xFF8B5CF6),
-                          currentKey: filterState.quickFilterKey,
-                        ),
-                        _buildQuickFilterPill(
-                          key: 'has_due',
-                          label:
-                              'বকেয়া আছে (${BengaliDigits.toBengali(dueCount)})',
-                          color: AppColors.rose,
-                          currentKey: filterState.quickFilterKey,
-                        ),
-                        _buildQuickFilterPill(
-                          key: 'completed',
-                          label:
-                              'সম্পন্ন (${BengaliDigits.toBengali(completedCount)})',
-                          color: AppColors.emerald,
-                          currentKey: filterState.quickFilterKey,
-                        ),
-                        ...DemoStore.statuses
-                            .where((s) => s != 'শুনানি' && s != 'সম্পন্ন')
-                            .map((st) {
-                          final cnt = allApps
-                              .where((a) => a.application.status == st)
-                              .length;
-                          return _buildQuickFilterPill(
-                            key: st,
-                            label: '$st (${BengaliDigits.toBengali(cnt)})',
-                            color: AppColors.getStatusColor(st),
+                        if (ongoingCount > 0 ||
+                            filterState.quickFilterKey == 'ongoing')
+                          _buildQuickFilterPill(
+                            key: 'ongoing',
+                            label:
+                                'চলমান (${BengaliDigits.toBengali(ongoingCount)})',
+                            color: AppColors.primary,
                             currentKey: filterState.quickFilterKey,
-                          );
-                        }),
+                          ),
+                        ..._buildStatusFilterPills(
+                          _beforeHearingStatusFilters,
+                          statusCounts,
+                          filterState.quickFilterKey,
+                        ),
+                        if (hearingCount > 0 ||
+                            filterState.quickFilterKey == 'hearing')
+                          _buildQuickFilterPill(
+                            key: 'hearing',
+                            label:
+                                'শুনানি (${BengaliDigits.toBengali(hearingCount)})',
+                            color: const Color(0xFF8B5CF6),
+                            currentKey: filterState.quickFilterKey,
+                          ),
+                        ..._buildStatusFilterPills(
+                          [..._afterHearingStatusFilters, ...remainingStatuses],
+                          statusCounts,
+                          filterState.quickFilterKey,
+                        ),
+                        if (completedCount > 0 ||
+                            filterState.quickFilterKey == 'completed')
+                          _buildQuickFilterPill(
+                            key: 'completed',
+                            label:
+                                'সম্পন্ন (${BengaliDigits.toBengali(completedCount)})',
+                            color: AppColors.emerald,
+                            currentKey: filterState.quickFilterKey,
+                          ),
+                        if (dueCount > 0 ||
+                            filterState.quickFilterKey == 'has_due')
+                          _buildQuickFilterPill(
+                            key: 'has_due',
+                            label:
+                                'বকেয়া আছে (${BengaliDigits.toBengali(dueCount)})',
+                            color: AppColors.rose,
+                            currentKey: filterState.quickFilterKey,
+                          ),
                       ],
                     ),
                   ),
@@ -365,9 +435,12 @@ class _ApplicationListScreenState extends ConsumerState<ApplicationListScreen> {
                                     : 'পরিশোধিত',
                                 () {
                                   setState(() => _criteria.dueStatus = 'all');
-                                  ref
-                                      .read(applicationFilterProvider.notifier)
-                                      .setDueStatus('all');
+                                  final notifier = ref
+                                      .read(applicationFilterProvider.notifier);
+                                  notifier.setDueStatus('all');
+                                  if (filterState.quickFilterKey == 'has_due') {
+                                    notifier.setQuickFilterKey('all');
+                                  }
                                 },
                               ),
                             if (_criteria.sortBy != 'newest')
@@ -387,6 +460,7 @@ class _ApplicationListScreenState extends ConsumerState<ApplicationListScreen> {
                     InkWell(
                       onTap: () {
                         setState(() {
+                          _searchController.clear();
                           _criteria.clear();
                         });
                         ref
@@ -582,6 +656,24 @@ class _ApplicationListScreenState extends ConsumerState<ApplicationListScreen> {
         ),
       ),
     );
+  }
+
+  List<Widget> _buildStatusFilterPills(
+    List<String> statuses,
+    Map<String, int> statusCounts,
+    String? currentKey,
+  ) {
+    return statuses
+        .where((st) => (statusCounts[st] ?? 0) > 0 || currentKey == st)
+        .map((st) {
+      final cnt = statusCounts[st] ?? 0;
+      return _buildQuickFilterPill(
+        key: st,
+        label: '$st (${BengaliDigits.toBengali(cnt)})',
+        color: AppColors.getStatusColor(st),
+        currentKey: currentKey,
+      );
+    }).toList();
   }
 
   Widget _buildQuickFilterPill({

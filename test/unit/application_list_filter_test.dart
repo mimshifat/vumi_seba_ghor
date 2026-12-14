@@ -16,8 +16,10 @@ void main() {
   Widget buildScreen(
     List<ApplicationWithFinancials> apps, {
     List<PendingProposalCandidate> pendingProposals = const [],
+    Key? scopeKey,
   }) {
     return ProviderScope(
+      key: scopeKey,
       overrides: [
         applicationsWithFinancialsStreamProvider
             .overrideWith((ref) => Stream.value(apps)),
@@ -37,6 +39,8 @@ void main() {
     required String id,
     required String name,
     required String status,
+    String workType = 'নামজারি',
+    int totalReceivedPaisa = 500000,
   }) {
     final nowMs = DateTime(2026, 11, 10).millisecondsSinceEpoch;
     return ApplicationWithFinancials(
@@ -46,7 +50,7 @@ void main() {
         applicantName: name,
         applicantPhone: '01711223344',
         officeName: 'সাভার ভূমি অফিস',
-        workType: 'নামজারি',
+        workType: workType,
         applicationDate: nowMs,
         status: status,
         agreedAmount: 500000,
@@ -54,7 +58,7 @@ void main() {
         createdAt: nowMs,
         updatedAt: nowMs,
       ),
-      totalReceivedPaisa: 500000,
+      totalReceivedPaisa: totalReceivedPaisa,
       totalExpensePaisa: 0,
     );
   }
@@ -69,7 +73,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('সম্পন্ন (১)'));
+      final completedChip = find.text('সম্পন্ন (১)');
+      await tester.ensureVisible(completedChip);
+      await tester.pumpAndSettle();
+      await tester.tap(completedChip);
       await tester.pumpAndSettle();
 
       final chipFinder = find.ancestor(
@@ -156,6 +163,163 @@ void main() {
       expect(find.text('অবস্থা: প্রস্তাব প্রেরণ'), findsNothing);
       expect(find.text('মোট দেখানো হচ্ছে: ১ টি ফাইল'), findsOneWidget);
       expect(find.text('করিম'), findsOneWidget);
+    });
+
+    testWidgets('০ সংখ্যার কুইক ফিল্টার চিপগুলো লুকানো থাকে ও সক্রিয়গুলো নির্ধারিত ক্রমে থাকে',
+        (tester) async {
+      await tester.pumpWidget(buildScreen(const []));
+      await tester.pumpAndSettle();
+
+      expect(
+        tester
+            .widgetList<FilterChip>(find.byType(FilterChip))
+            .map((chip) => (chip.label as Text).data ?? '')
+            .toList(),
+        ['সব (০)'],
+      );
+
+      final allStatusApps = [
+        makeApp(id: '1', name: 'আবেদন-১', status: 'আবেদন'),
+        makeApp(id: '2', name: 'প্রস্তাব-১', status: 'প্রস্তাব প্রেরণ'),
+        makeApp(id: '3', name: 'শুনানি-১', status: 'শুনানি'),
+        makeApp(id: '4', name: 'মঞ্জুর-১', status: 'মঞ্জুর'),
+        makeApp(id: '5', name: 'নামঞ্জুর-১', status: 'নামঞ্জুর'),
+        makeApp(id: '6', name: 'ডিসিআর-১', status: 'ডিসিআর প্রস্তুত'),
+        makeApp(id: '7', name: 'অপেক্ষমাণ-১', status: 'অপেক্ষমাণ'),
+        makeApp(id: '8', name: 'আপত্তি-১', status: 'আপত্তি'),
+        makeApp(id: '9', name: 'সংশোধন-১', status: 'সংশোধন প্রয়োজন'),
+        makeApp(
+          id: '10',
+          name: 'সম্পন্ন-১',
+          status: 'সম্পন্ন',
+          totalReceivedPaisa: 300000,
+        ),
+      ];
+
+      await tester.pumpWidget(
+        buildScreen(allStatusApps, scopeKey: UniqueKey()),
+      );
+      await tester.pumpAndSettle();
+
+      final labels = tester
+          .widgetList<FilterChip>(find.byType(FilterChip))
+          .map((chip) => (chip.label as Text).data ?? '')
+          .toList();
+
+      expect(labels, [
+        'সব (১০)',
+        'চলমান (৮)',
+        'আবেদন (১)',
+        'প্রস্তাব প্রেরণ (১)',
+        'শুনানি (১)',
+        'মঞ্জুর (১)',
+        'নামঞ্জুর (১)',
+        'ডিসিআর প্রস্তুত (১)',
+        'অপেক্ষমাণ (১)',
+        'আপত্তি (১)',
+        'সংশোধন প্রয়োজন (১)',
+        'সম্পন্ন (১)',
+        'বকেয়া আছে (১)',
+      ]);
+    });
+
+    testWidgets('প্রতিটি কুইক ফিল্টার ও বটমশীট ফিল্টার সঠিকভাবে কাজ করে',
+        (tester) async {
+      final apps = [
+        makeApp(id: '1', name: 'আবেদন-ব্যক্তি', status: 'আবেদন'),
+        makeApp(id: '2', name: 'প্রস্তাব-ব্যক্তি', status: 'প্রস্তাব প্রেরণ'),
+        makeApp(
+          id: '3',
+          name: 'শুনানি-নামজারি',
+          status: 'শুনানি',
+          workType: 'নামজারি',
+        ),
+        makeApp(
+          id: '4',
+          name: 'শুনানি-জমাভাগ',
+          status: 'শুনানি',
+          workType: 'জমাভাগ',
+        ),
+        makeApp(id: '5', name: 'মঞ্জুর-ব্যক্তি', status: 'মঞ্জুর'),
+        makeApp(id: '6', name: 'নামঞ্জুর-ব্যক্তি', status: 'নামঞ্জুর'),
+        makeApp(id: '7', name: 'ডিসিআর-ব্যক্তি', status: 'ডিসিআর প্রস্তুত'),
+        makeApp(id: '8', name: 'অপেক্ষমাণ-ব্যক্তি', status: 'অপেক্ষমাণ'),
+        makeApp(id: '9', name: 'আপত্তি-ব্যক্তি', status: 'আপত্তি'),
+        makeApp(id: '10', name: 'সংশোধন-ব্যক্তি', status: 'সংশোধন প্রয়োজন'),
+        makeApp(
+          id: '11',
+          name: 'সম্পন্ন-বকেয়া',
+          status: 'সম্পন্ন',
+          totalReceivedPaisa: 200000,
+        ),
+      ];
+
+      await tester.pumpWidget(buildScreen(apps));
+      await tester.pumpAndSettle();
+
+      // শুনানি কুইক ফিল্টার সিলেক্ট করে বটমশীটে কাজের ধরন যোগ করা
+      final hearingChip = find.text('শুনানি (২)');
+      await tester.ensureVisible(hearingChip);
+      await tester.pumpAndSettle();
+      await tester.tap(hearingChip);
+      await tester.pumpAndSettle();
+      expect(find.text('মোট দেখানো হচ্ছে: ২ টি ফাইল'), findsOneWidget);
+
+      await tester.tap(find.byIcon(Icons.tune).first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('জমাভাগ').last);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('ফিল্টার প্রয়োগ করুন'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('মোট দেখানো হচ্ছে: ১ টি ফাইল'), findsOneWidget);
+      expect(find.text('শুনানি-জমাভাগ'), findsOneWidget);
+
+      // রিসেট ট্যাপ করলে সব ফিল্টার মুছে সব ফাইল দেখাবে
+      await tester.tap(find.text('রিসেট'));
+      await tester.pumpAndSettle();
+      expect(find.text('মোট দেখানো হচ্ছে: ১১ টি ফাইল'), findsOneWidget);
+
+      // প্রতিটি স্ট্যাটাস ও বকেয়া ফিল্টার যাচাই
+      final expectedFilters = <String, String>{
+        'চলমান (৯)': 'আবেদন-ব্যক্তি',
+        'আবেদন (১)': 'আবেদন-ব্যক্তি',
+        'প্রস্তাব প্রেরণ (১)': 'প্রস্তাব-ব্যক্তি',
+        'মঞ্জুর (১)': 'মঞ্জুর-ব্যক্তি',
+        'নামঞ্জুর (১)': 'নামঞ্জুর-ব্যক্তি',
+        'ডিসিআর প্রস্তুত (১)': 'ডিসিআর-ব্যক্তি',
+        'অপেক্ষমাণ (১)': 'অপেক্ষমাণ-ব্যক্তি',
+        'আপত্তি (১)': 'আপত্তি-ব্যক্তি',
+        'সংশোধন প্রয়োজন (১)': 'সংশোধন-ব্যক্তি',
+        'সম্পন্ন (১)': 'সম্পন্ন-বকেয়া',
+        'বকেয়া আছে (১)': 'সম্পন্ন-বকেয়া',
+      };
+
+      for (final entry in expectedFilters.entries) {
+        final chipFinder = find.text(entry.key);
+        await tester.ensureVisible(chipFinder);
+        await tester.pumpAndSettle();
+        await tester.tap(chipFinder);
+        await tester.pumpAndSettle();
+        expect(find.text(entry.value), findsOneWidget);
+      }
+
+      // বকেয়া আছে কুইক ফিল্টার থাকা অবস্থায় বটমশীট থেকে পরিশোধিত বাছাই করলে কনফ্লিক্ট হবে না
+      await tester.tap(find.byIcon(Icons.tune).first);
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('পরিশোধিত'),
+        200,
+        scrollable: find.byType(Scrollable).last,
+      );
+      final paidChip = find.text('পরিশোধিত').last;
+      await tester.ensureVisible(paidChip);
+      await tester.pumpAndSettle();
+      await tester.tap(paidChip);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('ফিল্টার প্রয়োগ করুন'));
+      await tester.pumpAndSettle();
+      expect(find.text('মোট দেখানো হচ্ছে: ১০ টি ফাইল'), findsOneWidget);
     });
   });
 }

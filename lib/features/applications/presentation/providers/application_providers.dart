@@ -179,7 +179,8 @@ final filteredApplicationsProvider =
               app.applicantPhone.contains(q);
           final appNumMatch = app.appNumber != null &&
               (app.appNumber!.toLowerCase().contains(q) ||
-                  app.appNumber!.contains(enQ));
+                  app.appNumber!.contains(enQ) ||
+                  app.appNumber!.contains(bnQ));
           final caseNumMatch = app.caseNumber != null &&
               (app.caseNumber!.toLowerCase().contains(q) ||
                   app.caseNumber!.contains(enQ) ||
