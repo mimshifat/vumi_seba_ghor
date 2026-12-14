@@ -128,6 +128,10 @@ Bottom Navigation with 5 clean, non-overlapping destinations:
   - `StatusChangeDialog`: Includes an optional financial entry card (`টাকা গ্রহণ` vs `টাকা খরচ`). Skipping amount updates only status history without creating transactions.
   - `ApplicationDetailScreen > টাকার হিসাব`: Standalone "খরচ যোগ করুন" button removed; displays automatically aggregated expense records and installment deposits.
   - `TransactionHistoryScreen`: Multi-criteria filter bar (Type, Date, Category, Application) with active filter removal tags and a 1-click reset button.
+- **Application Editing (`ApplicationEditScreen`):**
+  - Supports editing **all** application fields in a unified scrollable card layout: applicant name, phone, address (plus reactive `সংরক্ষিত গ্রাহক` picker), work type chips (`+ নতুন ধরন` included), searchable office & mouza selector, application date picker, application number (duplicate-checked excluding current application), case number, LSG portal credentials, interactive `ReferenceSelectorSheet` (add/change/clear), agreed amount with validation, and notes — including clearing any optional field.
+- **Status-Aware Delete Confirmation (`ApplicationDetailScreen`):**
+  - When deleting a `'সম্পন্ন'` application, the confirmation dialog explicitly reassures the user that the application and files will be removed from active lists while its financial records remain preserved in the cashbook and financial overview.
 - **Dedicated Reference Management components:**
   - `ReferenceCard`: Profile avatar, phone, address, total applications count, total service value, and operational status chips.
   - `ReferenceStatsRow`: Completed, Ongoing, and Pending breakdown chips.

@@ -321,8 +321,9 @@ lib/
 
 **Key Schema Decisions (Zero Hard Delete & Snapshot Isolation):**
 
-- **Zero Hard Deletes (`deleted_at INTEGER NULL`):** কোনো রেকর্ড কখনো ফিজিক্যালি ডেটাবেজ থেকে মোছা হবে না। ডিলিট অ্যাকশন কেবল সফট ডিলিট টাইমস্ট্যাম্প বসাবে।
-- **Historical Snapshot Preservation:** `applications` টেবিলে `reference_name`, `applicant_name`, `applicant_phone`, `applicant_address` এবং `office_name` স্বাধীন কলাম হিসেবে স্থায়ীভাবে সংরক্ষিত থাকবে। যদি রেফারেন্স ব্যক্তি বা গ্রাহককে তার প্রোফাইল লিস্ট থেকে মুছেও ফেলা হয়, তবু আবেদনের ফাইলে ও ডিটেইল স্ক্রিনে রেফারেন্স ব্যক্তির নাম ও সকল হিসাব অবিকল এবং নির্ভুল থাকবে।
+- **Zero Hard Deletes (`deleted_at INTEGER NULL`):** মূল রেকর্ডগুলো সফট ডিলিট হয় (`deleted_at` টাইমস্ট্যাম্প বসে); তবে ডিলিট করা আবেদনের ভারী PDF/ছবি ডকুমেন্ট স্টোরেজ হালকা রাখতে পার্জ করা হয়।
+- **Completed-Deleted Financial Preservation (Schema v6):** আবেদন **`সম্পন্ন`** হওয়ার পর ডিলিট হলেও তার জমা (`payments`) এবং কাজের খরচ (`expenses`) `unified_transactions_view` ও `FinanceDao.getOverallFinancialStats()`-এ অক্ষত থাকে; ফলে ক্যাশবই, আর্থিক বিবরণী ও রিপোর্টে সঠিক হিসাব বজায় থাকে। অসম্পূর্ণ আবেদন ডিলিট হলে তার সব হিসাব সক্রিয় হিসাবের বাইরে থাকে।
+- **Master Snapshot Isolation & Full Application Edit (Schema v5):** `applications` টেবিলে `reference_name`, `applicant_name`, `applicant_phone`, `applicant_address` এবং `office_name` স্বাধীন স্ন্যাপশট হিসেবে সংরক্ষিত থাকে (গ্রাহক/রেফারেন্স/অফিস ডিলিট হলেও নষ্ট হয় না), এবং `ApplicationEditScreen` থেকে ব্যবহারকারী আবেদনের সকল তথ্য (নাম, ফোন, ঠিকানা, রেফারেন্স, কাজের ধরন, অফিস, মৌজা, তারিখ, নম্বর, পোর্টাল তথ্য, চুক্তির টাকা ও নোট) সম্পাদনা ও ঐচ্ছিক ফিল্ড ক্লিয়ার করতে পারেন।
 - **Calculation Immunity:** যেকোনো আইটেম ডিলিট হলেও পূর্বের ফিন্যান্সিয়াল হিসাব বা ক্যাশ ব্যালেন্সে কোনো গরমিল হবে না।
 - **Money stored as integers** (paisa/smallest unit) to avoid floating-point errors. ৳7,000 = 700000 in storage.
 - **`is_marked_as_paid` in `applications`:** Crucial business requirement added during UI development. When a customer pays partial money (e.g. ৳6,500 of ৳7,000) and the rest ৳500 is waived or settled, this boolean flag ensures outstanding dues drop to ৳0 while preserving the raw difference for historical audit.
@@ -510,7 +511,7 @@ A custom `Money` class wrapping `int` (paisa):
 | 2 | Application List | Searchable, filterable list of all applications with multi-filter sheet, mouza badge, left status accent border, and 3-column financial summary inset |
 | 3 | Application Create | Modern 3-Step Wizard (Client info + address + auto-fill, Work & Office + mouza, Agreement + summary card + reference + docs) with strict per-step validation |
 | 4 | Application Detail | Modernized tabbed detail view (Info with call shortcut & reference link, Connected vertical Progress Timeline, Finance with Hero Net Profit banner & 2x2 grid, Documents with file badges) |
-| 5 | Application Edit | Edit existing application information including address, reference person and mouza |
+| 5 | Application Edit | Edit all application fields (applicant name/phone/address, saved customer picker, reference selector/clear, work type, office & mouza, application date, app/case numbers, LSG portal credentials, agreed amount, notes) and clear optional fields |
 | 6 | Person List | All saved applicant persons with search & call shortcuts |
 | 7 | Person Create/Edit | Add or edit an applicant person |
 | 8 | Person Detail | Person profile + their applications (as applicant) + financial ledger |
@@ -829,7 +830,8 @@ The application is complete when:
 
 - [x] All 29 screens are implemented and functional
 - [x] All navigation flows work correctly
-- [x] Application CRUD with all fields (including mouza) works
+- [x] Application CRUD with all fields (including full editing via Schema v5 and mouza) works
+- [x] Completed (`সম্পন্ন`) deleted applications preserve cashbook/overview/report finances while incomplete deleted applications are excluded (Schema v6)
 - [x] Reference person management (list, profile, aggregated stats, inline selector) works
 - [x] Status changes create history records
 - [x] Person and office/mouza management works (Chapainawabganj Sadar 19 offices & official government cadastral mouzas with full CRUD and phonetic normalization)
@@ -847,8 +849,8 @@ The application is complete when:
 - [x] Restore validates file integrity, isolates credentials, and upgrades DB safely
 - [x] App works fully offline
 - [x] Bengali text renders correctly with bundled fonts
-- [x] All critical tests pass (197/197 tests green)
-- [x] Documentation is complete and accurate (Schema v4 Database Versioning & Migration Protocol)
+- [x] Targeted regression, migration & widget suites pass (89/89 tests across 7 suites green)
+- [x] Documentation is complete and accurate (Schema v6 Database Versioning & Migration Protocol)
 
 ---
 

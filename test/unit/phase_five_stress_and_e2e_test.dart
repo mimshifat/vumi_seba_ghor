@@ -436,9 +436,9 @@ void main() {
       expect(untouchedApp?.status, 'আবেদন');
     });
 
-    test('স্ন্যাপশট কলামে সরাসরি SQL UPDATE চেষ্টা ট্রিগার দ্বারা প্রতিহত হয়', () async {
+    test('আবেদন সম্পাদনা করে নাম, ঠিকানা ও অফিস পরিবর্তন করা যায়', () async {
       final app = await appRepo.createApplication(
-        applicantName: 'অপরিবর্তনীয় স্ন্যাপশট গ্রাহক',
+        applicantName: 'আগের স্ন্যাপশট গ্রাহক',
         applicantPhone: '01812345678',
         applicantAddress: 'যাত্রাবাড়ী, ঢাকা',
         officeName: 'ডেমরা ভূমি অফিস',
@@ -446,26 +446,17 @@ void main() {
         agreedAmountPaisa: 500000,
       );
 
-      // ট্রাই টু ব্রীচ স্ন্যাপশট কলাম
-      expect(
-        () async {
-          await db.customUpdate(
-            "UPDATE applications SET applicant_name = 'হ্যাকড নাম' WHERE id = ?",
-            variables: [Variable.withString(app.id)],
-          );
-        },
-        throwsA(
-          isA<SqliteException>().having(
-            (e) => e.message,
-            'message',
-            contains('application snapshot columns are immutable'),
-          ),
-        ),
+      await appRepo.updateApplication(
+        id: app.id,
+        applicantName: 'সংশোধিত গ্রাহক',
+        applicantAddress: 'সাভার, ঢাকা',
+        officeName: 'সাভার ভূমি অফিস',
       );
 
-      // ডাটাবেজের রেকর্ড অপরিবর্তিত অক্ষত আছে
       final checked = await appRepo.getApplication(app.id);
-      expect(checked?.applicantName, 'অপরিবর্তনীয় স্ন্যাপশট গ্রাহক');
+      expect(checked?.applicantName, 'সংশোধিত গ্রাহক');
+      expect(checked?.applicantAddress, 'সাভার, ঢাকা');
+      expect(checked?.officeName, 'সাভার ভূমি অফিস');
     });
 
     test('আর্থিক রেকর্ড (Payments ও Expenses) সরাসরি SQL UPDATE ট্রিগার দ্বারা প্রতিহত হয়', () async {

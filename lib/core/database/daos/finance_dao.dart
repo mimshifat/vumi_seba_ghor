@@ -387,11 +387,18 @@ class FinanceDao extends DatabaseAccessor<AppDatabase>
     int? startDate,
     int? endDate,
   }) async {
-    // ১. আবেদনের মোট আদায়
+    // ১. আবেদনের মোট আদায় (সক্রিয় আবেদন অথবা সম্পন্ন হওয়ার পর ডিলিট হওয়া আবেদন)
+    final payQuery = selectOnly(payments).join([
+      innerJoin(applications, applications.id.equalsExp(payments.applicationId)),
+    ]);
     final payAmountCol = payments.amount.sum();
-    final payQuery = selectOnly(payments)
+    payQuery
       ..addColumns([payAmountCol])
-      ..where(payments.deletedAt.isNull());
+      ..where(
+        payments.deletedAt.isNull() &
+            (applications.deletedAt.isNull() |
+                applications.status.equals('সম্পন্ন')),
+      );
     if (startDate != null) {
       payQuery.where(payments.date.isBiggerOrEqualValue(startDate));
     }
@@ -413,13 +420,20 @@ class FinanceDao extends DatabaseAccessor<AppDatabase>
     }
     final totalIndIncome = (await indQuery.getSingle()).read(indAmountCol) ?? 0;
 
-    // ৩. আবেদনের মোট কাজের খরচ
+    // ৩. আবেদনের মোট কাজের খরচ (সক্রিয় আবেদন অথবা সম্পন্ন হওয়ার পর ডিলিট হওয়া আবেদন)
+    final appExpQuery = selectOnly(expenses).join([
+      innerJoin(applications, applications.id.equalsExp(expenses.applicationId)),
+    ]);
     final appExpCol = expenses.amount.sum();
-    final appExpQuery = selectOnly(expenses)
+    appExpQuery
       ..addColumns([appExpCol])
-      ..where(expenses.isGeneral.equals(0) &
-          expenses.applicationId.isNotNull() &
-          expenses.deletedAt.isNull());
+      ..where(
+        expenses.isGeneral.equals(0) &
+            expenses.applicationId.isNotNull() &
+            expenses.deletedAt.isNull() &
+            (applications.deletedAt.isNull() |
+                applications.status.equals('সম্পন্ন')),
+      );
     if (startDate != null) {
       appExpQuery.where(expenses.date.isBiggerOrEqualValue(startDate));
     }

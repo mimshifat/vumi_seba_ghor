@@ -297,6 +297,50 @@ void main() {
           .get();
       expect(rows, isEmpty);
     });
+
+    test('সম্পন্ন হওয়া আবেদন সফট-ডিলিট হলেও তার লেনদেন সক্রিয় ভিউতে থাকে',
+        () async {
+      final now = DateTime.now().millisecondsSinceEpoch;
+
+      await db.into(db.applications).insert(
+            buildApplication(
+              id: 'app-completed-deleted',
+              status: 'সম্পন্ন',
+              deletedAt: now,
+            ),
+          );
+      await db.into(db.payments).insert(
+            PaymentsCompanion.insert(
+              id: 'pay-completed-deleted',
+              applicationId: 'app-completed-deleted',
+              amount: 250000,
+              date: now,
+              method: 'নগদ',
+              createdAt: now,
+              updatedAt: now,
+            ),
+          );
+      await db.into(db.expenses).insert(
+            ExpensesCompanion.insert(
+              id: 'exp-completed-deleted',
+              applicationId: const Value('app-completed-deleted'),
+              amount: 50000,
+              category: 'সরকারি ফি',
+              date: now,
+              isGeneral: const Value(0),
+              createdAt: now,
+              updatedAt: now,
+            ),
+          );
+
+      final rows = await db
+          .customSelect(
+            "SELECT id FROM unified_transactions_view WHERE application_id='app-completed-deleted'",
+          )
+          .get();
+      final ids = rows.map((r) => r.read<String>('id')).toSet();
+      expect(ids, {'pay-completed-deleted', 'exp-completed-deleted'});
+    });
   });
 
   group('বিদেশী কী (Foreign Key) অখণ্ডতা', () {
@@ -534,10 +578,10 @@ void main() {
   });
 
   group('মাইগ্রেশন', () {
-    test('schemaVersion ৩', () async {
+    test('schemaVersion বর্তমান সংস্করণের সমান', () async {
       final db = createTestDatabase();
       expect(db.schemaVersion, AppDatabase.currentSchemaVersion);
-      expect(db.schemaVersion, 3);
+      expect(db.schemaVersion, 6);
       await db.close();
     });
 
@@ -718,39 +762,22 @@ void main() {
     setUp(() => db = createTestDatabase());
     tearDown(() => db.close());
 
-    test('আবেদনের স্ন্যাপশট কলাম অপরিবর্তনীয়', () async {
+    test('আবেদনের তথ্য (নাম, অফিস ইত্যাদি) সম্পাদনা করা যায়', () async {
       await db.into(db.applications).insert(
             buildApplication(id: 'app-1', applicantName: 'রহিম উদ্দিন'),
           );
 
-      // নাম বদলানোর চেষ্টা ব্যর্থ হবে।
-      expect(
-        () => (db.update(db.applications)
-              ..where((t) => t.id.equals('app-1')))
-            .write(const ApplicationsCompanion(
-          applicantName: Value('পরিবর্তিত নাম'),
-        )),
-        throwsA(anything),
-      );
+      await (db.update(db.applications)..where((t) => t.id.equals('app-1')))
+          .write(const ApplicationsCompanion(
+        applicantName: Value('পরিবর্তিত নাম'),
+        officeName: Value('অন্য অফিস'),
+      ));
 
-      // স্ন্যাপশট অক্ষত আছে।
       final app = await (db.select(db.applications)
             ..where((t) => t.id.equals('app-1')))
           .getSingle();
-      expect(app.applicantName, 'রহিম উদ্দিন');
-    });
-
-    test('আবেদনের অফিসের নাম অপরিবর্তনীয়', () async {
-      await db.into(db.applications).insert(buildApplication(id: 'app-1'));
-
-      expect(
-        () => (db.update(db.applications)
-              ..where((t) => t.id.equals('app-1')))
-            .write(const ApplicationsCompanion(
-          officeName: Value('অন্য অফিস'),
-        )),
-        throwsA(anything),
-      );
+      expect(app.applicantName, 'পরিবর্তিত নাম');
+      expect(app.officeName, 'অন্য অফিস');
     });
 
     test('স্ন্যাপশট কলাম বাদ দিয়ে অন্য কলাম আপডেট করা যায়', () async {

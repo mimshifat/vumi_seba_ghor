@@ -15,6 +15,8 @@
 | **Schema v3 (LSG Portal)** | In-App Browser Auto-Login & Downloads | ✅ Completed (194/194 Tests Green) |
 | **Schema v4 (Task Attachments)** | Task Picture Attachments (Camera/Gallery) & Fullscreen Zoom Viewer | ✅ Completed (197/197 Tests Green) |
 | **Offices & Mouzas (Sadar Cadastral)** | Chapainawabganj Sadar Official Cadastral Directory (19 Offices & Verified Cadastral Mouzas) with CRUD & Searchable Dropdowns | ✅ Completed (197/197 Tests Green) |
+| **Schema v5 (Full Application Edit)** | Editable Applicant, Reference, Work Type, Office, Mouza, Date, Numbers & Clearable Optional Fields (`applications_snapshot_immutable` dropped) | ✅ Completed |
+| **Schema v6 (Completed-Deleted Finance)** | Retain Completed (`সম্পন্ন`) Deleted Application Payments & Expenses in Cashbook, Overview & Reports; Exclude Incomplete Deleted Apps | ✅ Completed (89/89 Targeted Tests Green) |
 
 ---
 
@@ -50,7 +52,7 @@
    - *ধাপ ২ (কাজ ও অফিস):* কাজের ধরন (Chips + নতুন ধরন যোগ), অফিসের নাম (Dropdown + নতুন অফিস যোগ), আবেদনের তারিখ (Date Picker), **মৌজার নাম**, এবং ১ সারিতে আবেদন নম্বর ও কেস নম্বর।
    - *ধাপ ৩ (চুক্তি ও সম্পন্ন):* **শীর্ষে রিয়েল-টাইম সারসংক্ষেপ কার্ড** (গ্রাহক, কাজ ও অফিসের তথ্যের রিভিউ ও সম্পাদনা শর্টকাট), রেফারেন্স ব্যক্তি নির্বাচক (ইনলাইন তৈরি সহ), চুক্তিকৃত মোট সার্ভিস ফি (Quick chips সহ), প্রাথমিক অগ্রিম জমা, ফাইল/ডকুমেন্ট সংযুক্তি এবং বিশেষ নোট।
    - *স্থির ফুটারে প্রিভিয়াস ও নেক্সট বাটন* এবং ধাপে ধাপে ভ্যালিডেশন কন্ট্রোল।
-4. **আবেদন সম্পাদনা (ApplicationEditScreen):** আবেদনকারী, মোবাইল নম্বর, **ঠিকানা**, **ভূমি পোর্টাল লগইন নম্বর ও পাসওয়ার্ড**, রেফারেন্স ব্যক্তি, কাজের ধরন, **মৌজা**, অফিস ও চুক্তির টাকার প্রাক-পূরণকৃত সম্পাদনা ফর্ম।
+4. **আবেদন সম্পাদনা (ApplicationEditScreen):** আবেদনকারীর নাম, মোবাইল নম্বর, ঠিকানা (সংরক্ষিত গ্রাহক নির্বাচন সহ), রেফারেন্স ব্যক্তি (নির্বাচন/পরিবর্তন/মুছে ফেলা), কাজের ধরন (`+ নতুন ধরন` সহ), ভূমি অফিস ও মৌজা, আবেদনের তারিখ, আবেদন/কেস নম্বর, **ভূমি পোর্টাল লগইন নম্বর ও পাসওয়ার্ড**, চুক্তির টাকা ও বিশেষ নোটসহ **সকল তথ্য** সম্পাদনা ও ঐচ্ছিক ফিল্ড ক্লিয়ার করার পূর্ণাঙ্গ ফর্ম।
 5. **আবেদন বিস্তারিত (ApplicationDetailScreen):** 4 tabs:
    - *১. আবেদন তথ্য:* মূল বিবরণ, মোবাইল কল শর্টকাট, **ঠিকানা**, **মৌজা**, রেফারেন্স ব্যক্তি (প্রোফাইলে যাওয়ার শর্টকাট সহ), অফিস, আবেদন নম্বর ও কেস নম্বর (১-ট্যাপ ক্লিপবোর্ড কপি অ্যাকশন সহ; অপ্রয়োজনীয় অভ্যন্তরীণ আইডি মুক্ত), **ভূমি পোর্টাল লগইন (LSG) কার্ড** (পাসওয়ার্ড শো/হাইড, কপি ও সরাসরি অটো-লগইন বাটন), এবং নোট
    - *২. কাজের অগ্রগতি:* টাইমলাইন গ্রাফ, স্পষ্ট অবস্থা রূপান্তর ট্রানজিশন (`[পূর্ববর্তী অবস্থা] ➔ [নতুন অবস্থা]`), বর্তমান স্ট্যাটাস হাইলাইট ব্যাজ, পূর্ণাঙ্গ বাংলা তারিখ (`দিন/মাস/বছর`, সময়মুক্ত পরিচ্ছন্ন ভিউ) ও নোট
@@ -527,3 +529,22 @@ The `expenses` table enforced only `is_general = 1 ⇒ application_id IS NULL`. 
 - **Verification:**
   - Static Analysis (`flutter analyze`): **No issues found**.
   - Comprehensive Suite (`test/unit/office_mouza_test.dart`): **All 13 tests passed green**.
+
+---
+
+## Full Application Editing (Schema v5) & Completed-Deleted Finance Preservation (Schema v6) (Completed)
+
+- **Schema v5 — Full Application Editing (`ApplicationEditScreen` + `ApplicationRepository`):**
+  - Removed the `applications_snapshot_immutable` SQLite trigger (`integrity_guards.drift`, dropped in `AppDatabase.migration.onUpgrade` for `from < 5`) so users can edit **every** field of an existing application while keeping master-table (`persons`, `references`, `offices`) deletions/edits isolated via `ON DELETE SET NULL`.
+  - Updated `ApplicationEditScreen`, `ApplicationController.updateApplication`, and `ApplicationRepository.updateApplication` to support editing:
+    - **Applicant Info:** Name, phone (with Bengali-digit standardization), address, and reactive `সংরক্ষিত গ্রাহক` picker (`Consumer` + `modalRef.watch(personsStreamProvider)`).
+    - **Work & Office Details:** `workType` ChoiceChips + `+ নতুন ধরন`, `OfficeMouzaSelector`, `applicationDate` date picker, `appNumber` (with duplicate exclusion for current ID), and `CaseNumberField`.
+    - **Reference, Portal & Financials:** Interactive `ReferenceSelectorSheet` with clear button (`clearReference`), LSG portal phone/password, agreed amount validator, and clearable optional fields (`applicantAddress`, `mouza`, `appNumber`, `caseNumber`, `notes`, `portalPhone`, `portalPassword`).
+- **Schema v6 — Completed-Deleted Financial Preservation (`unified_transactions_view` + `FinanceDao`):**
+  - Updated all 4 application-linked branches in `unified_transactions_view.drift` (`applicationPayment`, `statusIncome`, `statusExpense`, `applicationExpense`) and `FinanceDao.getOverallFinancialStats()` to filter `(a.deleted_at IS NULL OR a.status = 'সম্পন্ন')`.
+  - Recreated `unified_transactions_view` in `AppDatabase.migration.onUpgrade` (`from < 6`) and bumped `currentSchemaVersion` to **6**.
+  - **Resulting Rule:** Deleting a **completed (`সম্পন্ন`)** application removes it from active application lists and active dues while keeping its received payments and work expenses intact across Cashbook (`TransactionHistoryScreen`), Financial Overview (`FinancialOverviewScreen`), Reports (`ReportsScreen`), and `ShopFinancialOverview`. Deleting an **incomplete** application excludes all its financial records from active screens and calculations.
+  - Added status-aware delete confirmation message in `ApplicationDetailScreen` when deleting a `'সম্পন্ন'` application.
+- **Verification:**
+  - `flutter analyze` (`lib/core/database`, `lib/features/applications`, `test/unit/application_edit_test.dart`, `test/unit/completed_deleted_application_finance_test.dart`): **No issues found**.
+  - `flutter test` across 7 targeted suites (`application_edit_test.dart`, `completed_deleted_application_finance_test.dart`, `database_schema_test.dart`, `land_portal_test.dart`, `proposal_print_test.dart`, `phase_one_dao_repository_test.dart`, `financial_management_test.dart`): **89 / 89 tests passed**.

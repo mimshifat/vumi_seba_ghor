@@ -841,7 +841,9 @@ class _ApplicationDetailScreenState
               final confirmed = await ConfirmDialog.show(
                 context,
                 title: 'আবেদন মুছে ফেলবেন?',
-                message: 'এই আবেদন এবং এর সংযুক্ত ফাইলগুলো মুছে যাবে।',
+                message: _app.status == 'সম্পন্ন'
+                    ? 'এই সম্পন্ন আবেদন ও এর সংযুক্ত ফাইলগুলো তালিকা থেকে মুছে যাবে, তবে এর টাকার হিসাব ক্যাশবই ও আর্থিক বিবরণীতে সংরক্ষিত থাকবে।'
+                    : 'এই আবেদন এবং এর সংযুক্ত ফাইলগুলো মুছে যাবে।',
                 confirmText: 'হ্যাঁ, মুছুন',
                 isDestructive: true,
                 icon: Icons.delete_forever_rounded,

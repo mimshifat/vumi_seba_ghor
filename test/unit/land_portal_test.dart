@@ -356,18 +356,20 @@ void main() {
         expect(oldWithFin.application.portalPassword, isNull);
         expect(oldWithFin.toDemoApplication().effectivePortalPhone, '01712345678');
 
-        // ৩. পুরনো আবেদনে পরে পোর্টাল পাসওয়ার্ড যোগ করা যায়
+        // ৩. পুরনো আবেদনে পরে পোর্টাল পাসওয়ার্ড যোগ করা যায় এবং নাম/অফিসও সম্পাদনা করা যায়
         await upgradedRepo.updateApplication(
           id: 'old-app-1',
+          applicantName: 'আপডেটেড গ্রাহক',
           portalPassword: 'UpgradedPass#1',
           updatePortalCredentials: true,
         );
         final updated = await upgradedRepo.getApplication('old-app-1');
         expect(updated!.portalPassword, 'UpgradedPass#1');
+        expect(updated.applicantName, 'আপডেটেড গ্রাহক');
 
         final ver =
             await upgradedDb.customSelect('PRAGMA user_version;').getSingle();
-        expect(ver.read<int>('user_version'), 3);
+        expect(ver.read<int>('user_version'), AppDatabase.currentSchemaVersion);
       } finally {
         await upgradedDb.close();
       }

@@ -1,9 +1,10 @@
 -- সেন্ট্রালাইজড লেনদেন ভিউ — সব আয় ও খরচের একক উৎস।
 --
 -- সেমান্টিক্স (Phase 1 সিদ্ধান্ত — "active calculation view"):
---   ভিউ শুধু *সক্রিয়* লেনদেন দেখায়। সফট-ডিলিট হওয়া আবেদনের
---   লেনদেনগুলো ডেটাবেজে অডিট ট্রেইল হিসেবে সংরক্ষিত থাকে, কিন্তু
---   সক্রিয় হিসাবের বাইরে থাকে (BUSINESS_RULES.md §1.3)।
+--   ভিউ সক্রিয় আবেদনের লেনদেন দেখায় এবং *সম্পন্ন* ('সম্পন্ন') আবেদন
+--   পরবর্তীতে ডিলিট হলেও তার আয় ও খরচের হিসাব ক্যাশবই ও আর্থিক বিবরণীতে
+--   সঠিকভাবে সংরক্ষণ করে। অসম্পূর্ণ/অন্য অবস্থার সফট-ডিলিট হওয়া আবেদনের
+--   লেনদেনগুলো ডেটাবেজে অডিট ট্রেইল হিসেবে থাকলেও সক্রিয় হিসাবের বাইরে থাকে।
 --
 -- বিড ৪ ও ৬ সংশোধন (Phase 0 অডিট W-11):
 --   বিড ৪: `AND e.is_general = 0` যোগ — এখন আর বিড ৬ একই রোকে গণনা হবে না।
@@ -34,7 +35,7 @@ SELECT
   p.note AS note
 FROM payments p
 JOIN applications a ON p.application_id = a.id
-WHERE p.deleted_at IS NULL AND a.deleted_at IS NULL AND p.is_status_fee = 0
+WHERE p.deleted_at IS NULL AND (a.deleted_at IS NULL OR a.status = 'সম্পন্ন') AND p.is_status_fee = 0
 
 UNION ALL
 
@@ -56,7 +57,7 @@ SELECT
   p.note AS note
 FROM payments p
 JOIN applications a ON p.application_id = a.id
-WHERE p.deleted_at IS NULL AND a.deleted_at IS NULL AND p.is_status_fee = 1
+WHERE p.deleted_at IS NULL AND (a.deleted_at IS NULL OR a.status = 'সম্পন্ন') AND p.is_status_fee = 1
 
 UNION ALL
 
@@ -99,7 +100,7 @@ SELECT
   e.note AS note
 FROM expenses e
 JOIN applications a ON e.application_id = a.id
-WHERE e.deleted_at IS NULL AND a.deleted_at IS NULL AND e.is_status_exp = 1 AND e.is_general = 0
+WHERE e.deleted_at IS NULL AND (a.deleted_at IS NULL OR a.status = 'সম্পন্ন') AND e.is_status_exp = 1 AND e.is_general = 0
 
 UNION ALL
 
@@ -121,7 +122,7 @@ SELECT
   e.note AS note
 FROM expenses e
 JOIN applications a ON e.application_id = a.id
-WHERE e.deleted_at IS NULL AND a.deleted_at IS NULL AND e.is_status_exp = 0 AND e.is_general = 0
+WHERE e.deleted_at IS NULL AND (a.deleted_at IS NULL OR a.status = 'সম্পন্ন') AND e.is_status_exp = 0 AND e.is_general = 0
 
 UNION ALL
 

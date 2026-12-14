@@ -1,8 +1,8 @@
 # রজব ভূমি সেবা ঘর — Database Schema Specification
 
-> **Status:** Production-Ready & Enterprise Audit Standard (Schema Version 4, Soft Delete & Historical Snapshot Preserved)  
+> **Status:** Production-Ready & Enterprise Audit Standard (Schema Version 6, Soft Delete & Master Snapshot Isolation)  
 > **Engine:** SQLite 3 via `drift` (Dart ORM)  
-> **Current Schema Version:** `4` (v1: Base tables, v2: Proposal batches, v3: LSG Portal credentials, v4: Task attachments)  
+> **Current Schema Version:** `6` (v1: Base tables, v2: Proposal batches, v3: LSG Portal credentials, v4: Task attachments, v5: Full application editing, v6: Completed-deleted financial preservation)  
 > **Currency Precision:** Integer-based Paisa (৳1 = 100 Paisa; ৳7,000 = 700000)  
 > **Primary Key Standard:** UUID v4 (String / TEXT) for conflict-free offline operation  
 > **Deletion Standard:** **Zero Hard Deletes (কখনো হার্ড ডিলিট নয় — কেবল ভারী ফাইল ব্লব ব্যতিরেকে)** — All operational deletions are Soft Deletes (`deleted_at INTEGER NULL`) with Frozen Historical Snapshots.
@@ -21,8 +21,8 @@
    *উদাহরণ:* আপনি যদি রেফারেন্স খাতা থেকে একজন রেফারেন্স ব্যক্তিকে ডিলিটও করে দেন:
    - নতুন আবেদনের রেফারেন্স সিলেক্টরে তাকে আর দেখাবে না (`WHERE deleted_at IS NULL`)।
    - কিন্তু তার আনীত পূর্বের সকল ফাইলে **রেফারেন্স ব্যক্তির নাম ও তথ্য সম্পূর্ণ অক্ষতভাবে প্রদর্শিত হবে**।
-4. **ক্যাশ ড্রয়ার ও ভাউচার অপরিবর্তনশীলতা (Cashbook Audit Trail):**  
-   দোকানের ক্যাশ ড্রয়ারে যে টাকা প্রবেশ করেছে (`payments`) বা বের হয়েছে (`expenses`), কোনো ফাইল বা আইটেম ডিলিট হলেও অতীতের ক্যাশ বইয়ের ব্যালেন্স কখনো বিকৃত হবে না।
+4. **ক্যাশ ড্রয়ার ও ভাউচার অপরিবর্তনশীলতা (Cashbook Audit Trail & Completed-Deleted Rule):**  
+   দোকানের ক্যাশ ড্রয়ারে যে টাকা প্রবেশ করেছে (`payments`) বা বের হয়েছে (`expenses`), তা কখনো হার্ড ডিলিট হয় না। বিশেষত, কোনো আবেদন **সম্পন্ন (`সম্পন্ন`)** অবস্থায় পৌঁছানোর পর সফট ডিলিট করা হলেও তার জমা ও কাজের খরচের হিসাব `unified_transactions_view` ও সামগ্রিক আর্থিক হিসাবে সক্রিয়ভাবে প্রদর্শিত থাকে; তবে অসম্পূর্ণ অবস্থায় ডিলিট হওয়া আবেদনের লেনদেন সক্রিয় হিসাবের বাইরে থাকে।
 
 ---
 
@@ -332,7 +332,7 @@
 
 ## 4. অপরিবর্তনশীল সেন্ট্রালাইজড ট্রানজ্যাকশন ভিউ (`unified_transactions_view`)
 
-সক্রিয় লেনদেনের জন্য সেন্ট্রালাইজড ভিউ স্বয়ংক্রিয়ভাবে `deleted_at IS NULL` ফিল্টার নিশ্চিত করে:
+সক্রিয় লেনদেনের জন্য সেন্ট্রালাইজড ভিউ `deleted_at IS NULL` ফিল্টার নিশ্চিত করে এবং **সম্পন্ন (`সম্পন্ন`)** অবস্থায় ডিলিট হওয়া আবেদনের আয় ও খরচ সংরক্ষণ করে (`a.deleted_at IS NULL OR a.status = 'সম্পন্ন'`):
 
 ```sql
 CREATE VIEW unified_transactions_view AS
@@ -341,8 +341,8 @@ SELECT
   p.id AS id,
   'income' AS type,
   'applicationPayment' AS source,
-  p.amount AS amount,
-  p.date AS date,
+  CAST(p.amount AS INTEGER) AS amount,
+  CAST(p.date AS INTEGER) AS date,
   'আবেদন কিস্তি জমা' AS category,
   p.application_id AS application_id,
   a.work_type || ' - ' || a.applicant_name AS application_title,
@@ -354,7 +354,7 @@ SELECT
   p.note AS note
 FROM payments p
 JOIN applications a ON p.application_id = a.id
-WHERE p.deleted_at IS NULL AND a.deleted_at IS NULL AND p.is_status_fee = 0
+WHERE p.deleted_at IS NULL AND (a.deleted_at IS NULL OR a.status = 'সম্পন্ন') AND p.is_status_fee = 0
 
 UNION ALL
 
@@ -363,8 +363,8 @@ SELECT
   p.id AS id,
   'income' AS type,
   'statusIncome' AS source,
-  p.amount AS amount,
-  p.date AS date,
+  CAST(p.amount AS INTEGER) AS amount,
+  CAST(p.date AS INTEGER) AS date,
   'অবস্থা পরিবর্তন ফি' AS category,
   p.application_id AS application_id,
   a.work_type || ' - ' || a.applicant_name AS application_title,
@@ -376,7 +376,7 @@ SELECT
   p.note AS note
 FROM payments p
 JOIN applications a ON p.application_id = a.id
-WHERE p.deleted_at IS NULL AND a.deleted_at IS NULL AND p.is_status_fee = 1
+WHERE p.deleted_at IS NULL AND (a.deleted_at IS NULL OR a.status = 'সম্পন্ন') AND p.is_status_fee = 1
 
 UNION ALL
 
@@ -385,8 +385,8 @@ SELECT
   i.id AS id,
   'income' AS type,
   'independentIncome' AS source,
-  i.amount AS amount,
-  i.date AS date,
+  CAST(i.amount AS INTEGER) AS amount,
+  CAST(i.date AS INTEGER) AS date,
   i.category AS category,
   NULL AS application_id,
   NULL AS application_title,
@@ -406,8 +406,8 @@ SELECT
   e.id AS id,
   'expense' AS type,
   'statusExpense' AS source,
-  e.amount AS amount,
-  e.date AS date,
+  CAST(e.amount AS INTEGER) AS amount,
+  CAST(e.date AS INTEGER) AS date,
   e.category AS category,
   e.application_id AS application_id,
   a.work_type || ' - ' || a.applicant_name AS application_title,
@@ -419,7 +419,7 @@ SELECT
   e.note AS note
 FROM expenses e
 JOIN applications a ON e.application_id = a.id
-WHERE e.deleted_at IS NULL AND a.deleted_at IS NULL AND e.is_status_exp = 1
+WHERE e.deleted_at IS NULL AND (a.deleted_at IS NULL OR a.status = 'সম্পন্ন') AND e.is_status_exp = 1 AND e.is_general = 0
 
 UNION ALL
 
@@ -428,8 +428,8 @@ SELECT
   e.id AS id,
   'expense' AS type,
   'applicationExpense' AS source,
-  e.amount AS amount,
-  e.date AS date,
+  CAST(e.amount AS INTEGER) AS amount,
+  CAST(e.date AS INTEGER) AS date,
   e.category AS category,
   e.application_id AS application_id,
   a.work_type || ' - ' || a.applicant_name AS application_title,
@@ -441,7 +441,7 @@ SELECT
   e.note AS note
 FROM expenses e
 JOIN applications a ON e.application_id = a.id
-WHERE e.deleted_at IS NULL AND a.deleted_at IS NULL AND e.is_status_exp = 0 AND e.is_general = 0
+WHERE e.deleted_at IS NULL AND (a.deleted_at IS NULL OR a.status = 'সম্পন্ন') AND e.is_status_exp = 0 AND e.is_general = 0
 
 UNION ALL
 
@@ -450,8 +450,8 @@ SELECT
   e.id AS id,
   'expense' AS type,
   'generalExpense' AS source,
-  e.amount AS amount,
-  e.date AS date,
+  CAST(e.amount AS INTEGER) AS amount,
+  CAST(e.date AS INTEGER) AS date,
   e.category AS category,
   NULL AS application_id,
   NULL AS application_title,
@@ -462,7 +462,7 @@ SELECT
   NULL AS status_name,
   e.note AS note
 FROM expenses e
-WHERE e.deleted_at IS NULL AND e.is_general = 1;
+WHERE e.deleted_at IS NULL AND e.is_general = 1 AND e.application_id IS NULL;
 ```
 
 ---
@@ -500,8 +500,10 @@ CHECK (is_general = 1 OR application_id IS NOT NULL) -- a file expense must have
 
 Without the second constraint, a row with `is_general = 0` and `application_id IS NULL` was legal but appeared in **no** `unified_transactions_view` branch and in **no** per-file total — invisible money. It is now rejected at the database level.
 
-### 11.4 `unified_transactions_view` — an *active* view, not an audit view
-The view inner-joins `applications`, so the transactions of a soft-deleted application stay **in the database** (audit trail preserved, BUSINESS_RULES.md §1.3) but fall outside **active calculations**. This resolves open question NEW-1 in favour of *active*.
+### 11.4 `unified_transactions_view` — active + completed-deleted financial view
+The view inner-joins `applications` with `(a.deleted_at IS NULL OR a.status = 'সম্পন্ন')`:
+- Incomplete soft-deleted applications (`a.deleted_at IS NOT NULL AND a.status != 'সম্পন্ন'`) remain in the database for audit/restore, while falling outside active cashbook, overview, and report calculations.
+- Completed (`a.status = 'সম্পন্ন'`) applications that are later soft-deleted keep their payments and work expenses active in `unified_transactions_view` and `FinanceDao.getOverallFinancialStats()`, so cashbook, financial overview, and reports continue to reflect their income and expenses accurately.
 
 The double-count predicates are corrected:
 - **Branch 4** (`statusExpense`) adds `AND e.is_general = 0` — a row flagged both status-linked and general is no longer counted twice.
@@ -510,21 +512,22 @@ The double-count predicates are corrected:
 ### 11.5 Schema creation order is explicit, not generator order
 drift's generator emits the **triggers and the view before the tables** in `allSchemaEntities`, so `m.createAll()` fails with `no such table: main.applications`. `AppDatabase` therefore creates entities in an explicit order — **tables → indexes → views → triggers** — in both `onCreate` and `onUpgrade`.
 
-### 11.6 `onUpgrade` is version-aware (currently Schema v4)
-`AppDatabase.currentSchemaVersion` is **4**, with non-destructive migrations preserving all existing user data:
+### 11.6 `onUpgrade` is version-aware (currently Schema v6)
+`AppDatabase.currentSchemaVersion` is **6**, with non-destructive migrations preserving all existing user data:
 - `from < 2`: creates `proposal_print_batches`, `proposal_print_batch_items`, and their indexes.
 - `from < 3`: adds `portal_phone` and `portal_password` columns to `applications`.
 - `from < 4`: creates `task_attachments` table with foreign key to `tasks(id)` ON DELETE CASCADE and indexes.
+- `from < 5`: drops `applications_snapshot_immutable` trigger so all application fields can be edited from `ApplicationEditScreen` while master-table snapshot isolation (`ON DELETE SET NULL`) remains intact.
+- `from < 6`: drops and recreates `unified_transactions_view` to preserve transactions of soft-deleted `'সম্পন্ন'` applications.
 
 Each future version adds its own conditional step (`m.addColumn()`, `m.alterTable()`, `m.createTable()`, `m.create()`).
 
 ### 11.7 Integrity triggers
-`lib/core/database/integrity_guards.drift` adds three `BEFORE UPDATE` triggers that `RAISE(ABORT)`:
-- `applications_snapshot_immutable` — the five snapshot columns (`applicant_name`, `applicant_phone`, `applicant_address`, `reference_name`, `office_name`) may never change. Non-snapshot columns such as `portal_phone`, `portal_password`, `is_marked_as_paid`, and `notes` remain editable.
+`lib/core/database/integrity_guards.drift` enforces two `BEFORE UPDATE` triggers that `RAISE(ABORT)` on financial audit tables:
 - `payments_immutable` — a payment's amount, date, method, note, links and `created_at` may never change.
 - `expenses_immutable` — an expense's amount, category, date, classification, note, links and `created_at` may never change.
 
-Each trigger's comparison list **excludes** `deleted_at` and `updated_at`, so the legitimate soft-delete (`SET deleted_at = ?`) and the audit-timestamp update remain allowed. Corrections are made by soft-deleting the old row and inserting a new one.
+Each trigger's comparison list **excludes** `deleted_at` and `updated_at`, so the legitimate soft-delete (`SET deleted_at = ?`) and the audit-timestamp update remain allowed. Corrections are made by soft-deleting the old row and inserting a new one. (Note: `applications_snapshot_immutable` was removed in Schema v5 so users can edit any application field via `ApplicationEditScreen`, while `persons`/`references`/`offices` deletions/edits remain isolated from `applications` snapshots.)
 
 ### 11.8 Money storage
 All monetary columns are `INTEGER` paisa. `Money.fromJson` parses string input with **integer-only** arithmetic and throws `FormatException` on malformed input rather than silently returning zero (BACKEND_MASTER_PLAN.md §1.2). `Money.operator*` accepts `int` only.

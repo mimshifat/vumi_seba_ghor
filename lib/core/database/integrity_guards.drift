@@ -1,27 +1,15 @@
 -- ডেটাবেজ স্তরে প্রয়োগ করা অখণ্ডতা বাধা (Integrity Guards)।
 --
--- BACKEND_MASTER_PLAN.md §1.3 — স্ন্যাপশট কলাম অপরিবর্তনীয়:
---   একবার লেখা `applicant_name`, `applicant_phone`, `applicant_address`,
---   `reference_name` ও `office_name` আর কখনো বদলানো যাবে না — এমনকি
---   সংশ্লিষ্ট ব্যক্তি বা অফিস মুছে গেলেও।
+-- স্ন্যাপশট বিচ্ছিন্নতা:
+--   `applications`-এ সংরক্ষিত `applicant_name`, `applicant_phone`, `applicant_address`,
+--   `reference_name` ও `office_name` মাস্টার টেবিল (`persons`, `references`, `offices`)
+--   থেকে স্বতন্ত্র — মাস্টার রেকর্ড পরিবর্তন বা মুছে গেলেও আবেদনের তথ্য নষ্ট হয় না,
+--   তবে আবেদন সম্পাদনা স্ক্রিন থেকে ব্যবহারকারী প্রয়োজনে আবেদনের তথ্য সংশোধন করতে পারবেন।
 --
 -- BACKEND_MASTER_PLAN.md §1.2 — আর্থিক রেকর্ড অপরিবর্তনীয়:
 --   `payments` ও `expenses` তৈরির পর আর কখনো পরিবর্তন করা যাবে না।
 --   ভুল লেখা শোধরাতে সফট ডিলিট করে নতুন রেকর্ড যোগ করতে হবে।
 --   শুধুমাত্র `deleted_at` ও `updated_at` পরিবর্তনের অনুমতি আছে।
-
--- আবেদনের স্ন্যাপশট কলাম — কখনো বদলানো যাবে না।
-CREATE TRIGGER applications_snapshot_immutable
-BEFORE UPDATE ON applications
-FOR EACH ROW
-WHEN OLD.applicant_name IS NOT NEW.applicant_name
-  OR OLD.applicant_phone IS NOT NEW.applicant_phone
-  OR OLD.applicant_address IS NOT NEW.applicant_address
-  OR OLD.reference_name IS NOT NEW.reference_name
-  OR OLD.office_name IS NOT NEW.office_name
-BEGIN
-  SELECT RAISE(ABORT, 'application snapshot columns are immutable');
-END;
 
 -- পেমেন্ট — অঙ্ক, তারিখ ও সংযোগ অপরিবর্তনীয়।
 CREATE TRIGGER payments_immutable

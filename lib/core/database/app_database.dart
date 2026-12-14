@@ -179,7 +179,7 @@ class AppDatabase extends _$AppDatabase {
   }
 
   /// বর্তমান অ্যাপের ডেটাবেজ স্কিমা সংস্করণ
-  static const int currentSchemaVersion = 4;
+  static const int currentSchemaVersion = 6;
 
   @override
   int get schemaVersion => currentSchemaVersion;
@@ -226,10 +226,24 @@ class AppDatabase extends _$AppDatabase {
               }
             }
           }
+          if (from < 5) {
+            await customStatement(
+              'DROP TRIGGER IF EXISTS applications_snapshot_immutable;',
+            );
+          }
+          if (from < 6) {
+            await customStatement(
+              'DROP VIEW IF EXISTS unified_transactions_view;',
+            );
+            await m.create(unifiedTransactionsView);
+          }
         },
         beforeOpen: (details) async {
           await customStatement('PRAGMA foreign_keys = ON');
           await customStatement('PRAGMA journal_mode = WAL');
+          await customStatement(
+            'DROP TRIGGER IF EXISTS applications_snapshot_immutable;',
+          );
           if (details.versionNow >= 2) {
             await customStatement(
               "CREATE UNIQUE INDEX IF NOT EXISTS "

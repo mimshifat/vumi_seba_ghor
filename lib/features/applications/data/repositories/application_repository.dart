@@ -270,16 +270,21 @@ class ApplicationRepository {
   /// আবেদনের সার্বিক তথ্য হালনাগাদ
   Future<void> updateApplication({
     required String id,
+    String? applicantId,
+    bool clearApplicantId = false,
     String? applicantName,
     String? applicantPhone,
     String? applicantAddress,
     String? referenceId,
     String? referenceName,
+    bool clearReference = false,
     String? officeId,
     String? officeName,
     String? mouza,
     String? appNumber,
     String? caseNumber,
+    String? workType,
+    DateTime? applicationDate,
     int? agreedAmountPaisa,
     String? portalPhone,
     String? portalPassword,
@@ -304,6 +309,16 @@ class ApplicationRepository {
         throw AppFailure.invalidPhone();
       }
 
+      final cleanOfficeName = officeName?.trim();
+      if (cleanOfficeName != null && cleanOfficeName.isEmpty) {
+        throw AppFailure.requiredField('ভূমি অফিস নির্বাচন');
+      }
+
+      final cleanWorkType = workType?.trim();
+      if (cleanWorkType != null && cleanWorkType.isEmpty) {
+        throw AppFailure.requiredField('কাজের ধরন নির্বাচন');
+      }
+
       if (agreedAmountPaisa != null && agreedAmountPaisa <= 0) {
         throw AppFailure.invalidAmount('চুক্তির টাকা শূন্যর বেশি হতে হবে।');
       }
@@ -324,10 +339,58 @@ class ApplicationRepository {
       }
 
       final now = DateTime.now().millisecondsSinceEpoch;
-      final trimmedCase = CaseNumberFormatter.normalizeIfStructured(caseNumber);
+      final resolvedAppNumber = cleanAppNum != null
+          ? (cleanAppNum.isNotEmpty ? cleanAppNum : null)
+          : existing.appNumber;
+      final resolvedCaseNumber = caseNumber != null
+          ? (caseNumber.trim().isNotEmpty
+              ? CaseNumberFormatter.normalizeIfStructured(caseNumber)
+              : null)
+          : existing.caseNumber;
       final hadNoCaseBefore =
           existing.caseNumber == null || existing.caseNumber!.trim().isEmpty;
-      final hasCaseNow = trimmedCase != null && trimmedCase.isNotEmpty;
+      final hasCaseNow =
+          resolvedCaseNumber != null && resolvedCaseNumber.trim().isNotEmpty;
+
+      final resolvedApplicantId = clearApplicantId
+          ? null
+          : (applicantId != null
+              ? (applicantId.trim().isNotEmpty ? applicantId.trim() : null)
+              : existing.applicantId);
+
+      final resolvedAddress = applicantAddress != null
+          ? (applicantAddress.trim().isNotEmpty
+              ? applicantAddress.trim()
+              : null)
+          : existing.applicantAddress;
+
+      String? resolvedRefId;
+      String? resolvedRefName;
+      if (clearReference) {
+        resolvedRefId = null;
+        resolvedRefName = null;
+      } else {
+        resolvedRefId = referenceId != null
+            ? (referenceId.trim().isNotEmpty ? referenceId.trim() : null)
+            : existing.referenceId;
+        resolvedRefName = referenceName != null
+            ? (referenceName.trim().isNotEmpty ? referenceName.trim() : null)
+            : existing.referenceName;
+        if (resolvedRefId != null &&
+            (resolvedRefName == null || resolvedRefName.isEmpty)) {
+          final ref = await _db.referenceDao.getReferenceById(resolvedRefId);
+          if (ref != null) {
+            resolvedRefName = ref.name;
+          }
+        }
+      }
+
+      final resolvedMouza = mouza != null
+          ? (mouza.trim().isNotEmpty ? mouza.trim() : null)
+          : existing.mouza;
+      final resolvedNotes = notes != null
+          ? (notes.trim().isNotEmpty ? notes.trim() : null)
+          : existing.notes;
 
       final cleanPortalPhone = portalPhone?.trim();
       if (updatePortalCredentials &&
@@ -351,22 +414,26 @@ class ApplicationRepository {
       await _db.transaction(() async {
         await _db.applicationDao.updateApplication(
           existing.toCompanion(true).copyWith(
+            applicantId: Value(resolvedApplicantId),
             applicantName: Value(cleanName ?? existing.applicantName),
             applicantPhone: Value(cleanPhone ?? existing.applicantPhone),
-            applicantAddress:
-                Value(applicantAddress?.trim() ?? existing.applicantAddress),
-            referenceId: Value(referenceId ?? existing.referenceId),
-            referenceName:
-                Value(referenceName?.trim() ?? existing.referenceName),
+            applicantAddress: Value(resolvedAddress),
+            referenceId: Value(resolvedRefId),
+            referenceName: Value(resolvedRefName),
             officeId: Value(officeId ?? existing.officeId),
-            officeName: Value(officeName?.trim() ?? existing.officeName),
-            mouza: Value(mouza?.trim() ?? existing.mouza),
-            appNumber: Value(cleanAppNum ?? existing.appNumber),
-            caseNumber: Value(trimmedCase ?? existing.caseNumber),
+            officeName: Value(cleanOfficeName ?? existing.officeName),
+            mouza: Value(resolvedMouza),
+            appNumber: Value(resolvedAppNumber),
+            caseNumber: Value(resolvedCaseNumber),
+            workType: Value(cleanWorkType ?? existing.workType),
+            applicationDate: Value(
+              applicationDate?.millisecondsSinceEpoch ??
+                  existing.applicationDate,
+            ),
             agreedAmount: Value(agreedAmountPaisa ?? existing.agreedAmount),
             portalPhone: Value(resolvedPortalPhone),
             portalPassword: Value(resolvedPortalPass),
-            notes: Value(notes?.trim() ?? existing.notes),
+            notes: Value(resolvedNotes),
             updatedAt: Value(now),
           ),
         );
