@@ -398,6 +398,7 @@ class FinanceController extends MutationController {
     if (res != null) {
       _invalidateAll();
       _ref?.invalidate(applicationPaymentsProvider(applicationId));
+      _ref?.invalidate(applicationWithFinancialsDetailProvider(applicationId));
     }
     return res;
   }
@@ -480,16 +481,50 @@ class FinanceController extends MutationController {
     return res;
   }
 
+  /// বিদ্যমান পেমেন্ট হালনাগাদ
+  Future<Payment?> updatePayment({
+    required String id,
+    required String applicationId,
+    required int amountPaisa,
+    DateTime? date,
+    String method = 'নগদ',
+    String? note,
+    bool allowOverpayment = true,
+  }) async {
+    final res = await execute(() => _repo.updatePayment(
+          id: id,
+          amountPaisa: amountPaisa,
+          date: date,
+          method: method,
+          note: note,
+          allowOverpayment: allowOverpayment,
+        ));
+    if (res != null) {
+      _invalidateAll();
+      _ref?.invalidate(applicationPaymentsProvider(applicationId));
+      _ref?.invalidate(applicationWithFinancialsDetailProvider(applicationId));
+    }
+    return res;
+  }
+
   /// পেমেন্ট সফট ডিলিট
-  Future<void> deletePayment(String id) async {
+  Future<void> deletePayment(String id, {String? applicationId}) async {
     await execute(() => _repo.deletePayment(id));
     _invalidateAll();
+    if (applicationId != null) {
+      _ref?.invalidate(applicationPaymentsProvider(applicationId));
+      _ref?.invalidate(applicationWithFinancialsDetailProvider(applicationId));
+    }
   }
 
   /// পেমেন্ট পুনরুদ্ধার
-  Future<void> restorePayment(String id) async {
+  Future<void> restorePayment(String id, {String? applicationId}) async {
     await execute(() => _repo.restorePayment(id));
     _invalidateAll();
+    if (applicationId != null) {
+      _ref?.invalidate(applicationPaymentsProvider(applicationId));
+      _ref?.invalidate(applicationWithFinancialsDetailProvider(applicationId));
+    }
   }
 
   /// খরচ সফট ডিলিট

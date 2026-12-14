@@ -112,6 +112,89 @@ class FinanceRepository {
     }
   }
 
+  /// বিদ্যমান পেমেন্ট সংশোধন (অডিট ট্রেইল অক্ষত রেখে: পুরাতনটি সফট ডিলিট + নতুন সংশোধিত এন্ট্রি)
+  Future<Payment> updatePayment({
+    required String id,
+    required int amountPaisa,
+    DateTime? date,
+    String method = 'নগদ',
+    String? note,
+    bool allowOverpayment = true,
+  }) async {
+    try {
+      if (amountPaisa <= 0) {
+        throw AppFailure.invalidAmount('জমার পরিমাণ শূন্যের বেশি হতে হবে।');
+      }
+
+      return await _db.transaction(() async {
+        final existing = await _db.financeDao.getPaymentById(id);
+        if (existing == null) {
+          throw AppFailure.custom('সংশ্লিষ্ট জমার রেকর্ডটি খুঁজে পাওয়া যায়নি।');
+        }
+
+        final app =
+            await _db.applicationDao.getApplicationById(existing.applicationId);
+        if (app == null) {
+          throw AppFailure.custom('সংশ্লিষ্ট আবেদনটি খুঁজে পাওয়া যায়নি।');
+        }
+
+        final totalReceived = await _db.financeDao
+            .getTotalReceivedForApplication(existing.applicationId);
+        final otherReceived = totalReceived - existing.amount;
+        final remainingDue = app.agreedAmount - otherReceived;
+
+        if (!allowOverpayment &&
+            amountPaisa > remainingDue &&
+            remainingDue > 0) {
+          throw AppFailure.overpaymentWarning();
+        }
+
+        final payDate = date?.millisecondsSinceEpoch ?? existing.date;
+        final cleanMethod = method.trim().isNotEmpty ? method.trim() : 'নগদ';
+        final cleanNote = note?.trim();
+        final finalNote =
+            (cleanNote != null && cleanNote.isNotEmpty) ? cleanNote : null;
+
+        if (existing.amount == amountPaisa &&
+            existing.date == payDate &&
+            existing.method == cleanMethod &&
+            existing.note == finalNote) {
+          return existing;
+        }
+
+        final now = DateTime.now().millisecondsSinceEpoch;
+        final newPaymentId = _uuid.v4();
+
+        // ১. পূর্বের ভুল এন্ট্রি সফট ডিলিট (ক্যাশবই অডিট ট্রেইল সংরক্ষিত থাকে)
+        await _db.financeDao.softDeletePayment(id, timestamp: now);
+
+        // ২. সংশোধিত নতুন এন্ট্রি সংরক্ষণ
+        await _db.financeDao.insertPayment(
+          PaymentsCompanion.insert(
+            id: newPaymentId,
+            applicationId: existing.applicationId,
+            amount: amountPaisa,
+            date: payDate,
+            method: cleanMethod,
+            note: Value(finalNote),
+            statusHistoryId: Value(existing.statusHistoryId),
+            statusName: Value(existing.statusName),
+            isStatusFee: Value(existing.isStatusFee),
+            createdAt: now,
+            updatedAt: now,
+          ),
+        );
+
+        final updated = await (_db.select(_db.payments)
+              ..where((tbl) => tbl.id.equals(newPaymentId)))
+            .getSingle();
+        return updated;
+      });
+    } catch (e, s) {
+      throw AppFailure.fromException(e, s);
+    }
+  }
+
   /// পেমেন্ট সফট ডিলিট
   Future<void> deletePayment(String id) async {
     try {

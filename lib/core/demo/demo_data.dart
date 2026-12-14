@@ -294,11 +294,20 @@ class DemoApplication {
           ? portalPhone!.trim()
           : applicantPhone;
 
-  /// The raw difference between agreed and received amounts
-  Money get rawDueAmount => agreedAmount - receivedAmount;
+  /// Unpaid due amount clamped at zero (matches ApplicationWithFinancials.rawDue)
+  Money get rawDueAmount {
+    final diff = agreedAmount - receivedAmount;
+    return diff.isPositive ? diff : Money.zero;
+  }
 
   /// Effective due amount: returns Money.zero when marked as paid (waived/settled)
-  Money get dueAmount => isMarkedAsPaid ? Money.zero : (agreedAmount - receivedAmount);
+  Money get dueAmount => isMarkedAsPaid ? Money.zero : rawDueAmount;
+
+  /// Overpaid amount when receivedAmount exceeds agreedAmount
+  Money get overpaidAmount {
+    final excess = receivedAmount - agreedAmount;
+    return excess.isPositive ? excess : Money.zero;
+  }
 
   /// Service income earned from this application: received - work expenses
   Money get actualIncome => receivedAmount - expenseAmount;

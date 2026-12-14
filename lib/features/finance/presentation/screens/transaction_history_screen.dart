@@ -6,9 +6,11 @@ import '../../../../core/constants/app_typography.dart';
 import '../../../../core/demo/demo_data.dart';
 import '../../../../core/utils/bengali_digits.dart';
 import '../../../../core/utils/money.dart';
+import '../../../../core/widgets/confirm_dialog.dart';
 import '../../../../core/widgets/empty_state.dart';
 import '../../../applications/presentation/providers/application_providers.dart';
 import '../providers/finance_providers.dart';
+import 'payment_form_screen.dart';
 
 class TransactionHistoryScreen extends ConsumerStatefulWidget {
   final String? initialApplicationId;
@@ -515,6 +517,90 @@ class _TransactionHistoryScreenState
                 fontSize: 11,
                 fontStyle: FontStyle.italic,
               ),
+            ),
+          ],
+          if ((tx.source == TransactionSource.applicationPayment ||
+                  tx.source == TransactionSource.statusIncome) &&
+              tx.applicationId != null &&
+              tx.applicationId!.trim().isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                TextButton.icon(
+                  key: Key('tx_payment_edit_${tx.id}'),
+                  icon: const Icon(Icons.edit_outlined, size: 15),
+                  label: const Text('সম্পাদনা',
+                      style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600)),
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppColors.primary,
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    minimumSize: const Size(0, 28),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  onPressed: () {
+                    final paymentToEdit = DemoPayment(
+                      id: tx.id,
+                      applicationId: tx.applicationId!,
+                      amount: tx.amount,
+                      date: tx.date,
+                      method: tx.paymentMethod ?? 'নগদ',
+                      note: tx.note,
+                      statusHistoryId: tx.statusHistoryId,
+                      statusName: tx.statusName,
+                      isStatusFee: tx.source == TransactionSource.statusIncome,
+                    );
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (ctx) => PaymentFormScreen(
+                          defaultApplicationId: tx.applicationId,
+                          defaultApplicantName: tx.applicantName,
+                          existingPayment: paymentToEdit,
+                        ),
+                      ),
+                    ).then((_) {
+                      ref.invalidate(allUnifiedTransactionsStreamProvider);
+                      ref.invalidate(applicationsWithFinancialsStreamProvider);
+                    });
+                  },
+                ),
+                const SizedBox(width: 4),
+                TextButton.icon(
+                  key: Key('tx_payment_delete_${tx.id}'),
+                  icon: const Icon(Icons.delete_outline_rounded, size: 15),
+                  label: const Text('মুছুন',
+                      style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600)),
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppColors.rose,
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    minimumSize: const Size(0, 28),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  onPressed: () async {
+                    final confirmed = await ConfirmDialog.show(
+                      context,
+                      title: 'জমার রেকর্ড মুছে ফেলবেন?',
+                      message:
+                          '${tx.amount.formatBengali()} টাকার এই জমার রেকর্ডটি মুছে যাবে এবং সংশ্লিষ্ট আবেদনের বকেয়ার হিসাব সমন্বয় হবে।',
+                      confirmText: 'হ্যাঁ, মুছুন',
+                      isDestructive: true,
+                      icon: Icons.delete_outline_rounded,
+                    );
+                    if (confirmed != true || !mounted) return;
+                    await ref.read(financeControllerProvider.notifier).deletePayment(
+                          tx.id,
+                          applicationId: tx.applicationId,
+                        );
+                    if (!mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('জমার রেকর্ডটি মুছে ফেলা হয়েছে।'),
+                        backgroundColor: AppColors.rose,
+                      ),
+                    );
+                  },
+                ),
+              ],
             ),
           ],
         ],

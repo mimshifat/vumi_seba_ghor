@@ -734,7 +734,10 @@ class _ApplicationDetailScreenState
         ref.watch(applicationStatusHistoryProvider(_app.id)).valueOrNull;
 
     if (livePayments != null) {
+      final liveReceivedPaisa =
+          livePayments.fold<int>(0, (sum, p) => sum + p.amount);
       _app = _app.copyWith(
+        receivedAmount: Money.fromPaisa(liveReceivedPaisa),
         payments: livePayments
             .map((p) => DemoPayment(
                   id: p.id,
@@ -752,7 +755,10 @@ class _ApplicationDetailScreenState
     }
 
     if (liveExpenses != null) {
+      final liveExpensePaisa =
+          liveExpenses.fold<int>(0, (sum, e) => sum + e.amount);
       _app = _app.copyWith(
+        expenseAmount: Money.fromPaisa(liveExpensePaisa),
         expenses: liveExpenses
             .map((e) => DemoExpense(
                   id: e.id,
@@ -2243,6 +2249,33 @@ class _ApplicationDetailScreenState
                   ),
                 ],
               ),
+              if (_app.overpaidAmount.isPositive) ...[
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                  decoration: BoxDecoration(
+                    color: AppColors.primarySurface,
+                    borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+                    border: Border.all(color: AppColors.primaryLight),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.info_outline_rounded, size: 14, color: AppColors.primary),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          'চুক্তির চেয়ে ${_app.overpaidAmount.formatBengali()} অতিরিক্ত জমা রয়েছে',
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            color: AppColors.primaryDark,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
               if (_app.rawDueAmount.isPositive) ...[
                 const SizedBox(height: 10),
                 if (!_app.isMarkedAsPaid)
@@ -2428,16 +2461,20 @@ class _ApplicationDetailScreenState
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              Text(
-                                p.amount.formatBengali(),
-                                style: AppTypography.headingSmall.copyWith(
-                                  color: AppColors.emeraldDark,
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 15,
+                              Flexible(
+                                child: Text(
+                                  p.amount.formatBengali(),
+                                  style: AppTypography.headingSmall.copyWith(
+                                    color: AppColors.emeraldDark,
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 15,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
                                 ),
                               ),
+                              const SizedBox(width: 8),
                               Container(
                                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                                 decoration: BoxDecoration(
@@ -2465,6 +2502,62 @@ class _ApplicationDetailScreenState
                           ),
                         ],
                       ),
+                    ),
+                    const SizedBox(width: AppSpacing.xs),
+                    IconButton(
+                      key: Key('payment_edit_${p.id}'),
+                      icon: const Icon(Icons.edit_outlined, size: 18, color: AppColors.primary),
+                      tooltip: 'জমা সম্পাদনা',
+                      visualDensity: VisualDensity.compact,
+                      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                      padding: const EdgeInsets.all(6),
+                      onPressed: () {
+                        Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (ctx) => PaymentFormScreen(
+                              defaultApplicationId: _app.id,
+                              defaultApplicantName: _app.applicantName,
+                              dueAmount: _app.dueAmount,
+                              existingPayment: p,
+                            ),
+                          ),
+                        ).then((_) {
+                          ref.invalidate(applicationPaymentsProvider(_app.id));
+                          ref.invalidate(applicationsWithFinancialsStreamProvider);
+                          ref.invalidate(allUnifiedTransactionsStreamProvider);
+                          if (mounted) setState(() {});
+                        });
+                      },
+                    ),
+                    IconButton(
+                      key: Key('payment_delete_${p.id}'),
+                      icon: const Icon(Icons.delete_outline_rounded, size: 18, color: AppColors.rose),
+                      tooltip: 'জমা মুছে ফেলুন',
+                      visualDensity: VisualDensity.compact,
+                      constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+                      padding: const EdgeInsets.all(6),
+                      onPressed: () async {
+                        final confirmed = await ConfirmDialog.show(
+                          context,
+                          title: 'জমার রেকর্ড মুছে ফেলবেন?',
+                          message:
+                              '${p.amount.formatBengali()} টাকার এই জমার রেকর্ডটি মুছে যাবে এবং বকেয়ার হিসাব পুনরায় সমন্বয় হবে।',
+                          confirmText: 'হ্যাঁ, মুছুন',
+                          isDestructive: true,
+                          icon: Icons.delete_outline_rounded,
+                        );
+                        if (confirmed != true || !mounted) return;
+                        await ref
+                            .read(financeControllerProvider.notifier)
+                            .deletePayment(p.id, applicationId: _app.id);
+                        if (!mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('জমার রেকর্ডটি মুছে ফেলা হয়েছে।'),
+                            backgroundColor: AppColors.rose,
+                          ),
+                        );
+                      },
                     ),
                   ],
                 ),

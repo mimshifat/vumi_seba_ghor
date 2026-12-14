@@ -76,6 +76,13 @@ class FinanceDao extends DatabaseAccessor<AppDatabase>
         .watch();
   }
 
+  /// নির্দিষ্ট পেমেন্ট আইডি দিয়ে সংগ্রহ (সক্রিয়)
+  Future<Payment?> getPaymentById(String id) {
+    return (select(payments)
+          ..where((tbl) => tbl.id.equals(id) & tbl.deletedAt.isNull()))
+        .getSingleOrNull();
+  }
+
   /// নির্দিষ্ট আবেদনের সক্রিয় পেমেন্ট সংগ্রহ (Future)
   Future<List<Payment>> getPaymentsForApplication(String applicationId) {
     return (select(payments)
