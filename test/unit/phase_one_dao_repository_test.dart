@@ -258,6 +258,70 @@ void main() {
       expect(tasks.first.title, 'ডিসিআর সংগ্রহ');
     });
 
+    test('একই স্ট্যাটাস দুইবার নেওয়া যায় না এবং একই স্ট্যাটাসে দ্বিতীয়বার খরচ/অ্যামাউন্ট দেওয়া যায় না', () async {
+      final office = await officeRepo.createOffice(name: 'ধামরাই ভূমি অফিস');
+      final app = await appRepo.createApplication(
+        applicantName: 'আবদুল করিম',
+        applicantPhone: '01722334455',
+        officeId: office.id,
+        officeName: office.name,
+        workType: 'নামজারি',
+        agreedAmountPaisa: 500000,
+      );
+
+      // বর্তমান 'আবেদন' অবস্থায় আবার নেওয়া যাবে না
+      await expectLater(
+        () => appRepo.transitionStatus(
+          applicationId: app.id,
+          newStatus: 'আবেদন',
+          feeExpensePaisa: 5000,
+        ),
+        throwsA(isA<AppFailure>()),
+      );
+
+      // প্রথমবার 'প্রস্তাব প্রেরণ' এবং খরচ একবার যুক্ত করা যাবে
+      await appRepo.transitionStatus(
+        applicationId: app.id,
+        newStatus: 'প্রস্তাব প্রেরণ',
+        feeExpensePaisa: 7000,
+        feeExpenseCategory: 'কাজের খরচ',
+      );
+
+      // একই 'প্রস্তাব প্রেরণ' অবস্থায় দ্বিতীয়বার অ্যামাউন্ট বা স্ট্যাটাস দেওয়া যাবে না
+      await expectLater(
+        () => appRepo.transitionStatus(
+          applicationId: app.id,
+          newStatus: 'প্রস্তাব প্রেরণ',
+          feeExpensePaisa: 5000,
+        ),
+        throwsA(isA<AppFailure>()),
+      );
+
+      // অন্য ধাপ ('শুনানি')-তে যাওয়ার পরও পুরোনো 'প্রস্তাব প্রেরণ'-এ ফেরা যাবে না
+      await appRepo.transitionStatus(
+        applicationId: app.id,
+        newStatus: 'শুনানি',
+      );
+      await expectLater(
+        () => appRepo.transitionStatus(
+          applicationId: app.id,
+          newStatus: 'প্রস্তাব প্রেরণ',
+          feeExpensePaisa: 2000,
+        ),
+        throwsA(isA<AppFailure>()),
+      );
+
+      final history = await appRepo.getStatusHistory(app.id);
+      expect(
+        history.map((h) => h.newStatus).toList(),
+        equals(['শুনানি', 'প্রস্তাব প্রেরণ', 'আবেদন']),
+      );
+      final expenses = await db.financeDao.getExpensesForApplication(app.id);
+      expect(expenses.length, 1);
+      expect(expenses.first.amount, 7000);
+      expect(expenses.first.statusName, 'প্রস্তাব প্রেরণ');
+    });
+
     test('আবেদন সফট ডিলিট হলে মেটাডাটা অক্ষত থাকে কিন্তু সংযুক্ত PDF পার্জ (Purge) হয় (সমাধান ক)', () async {
       final office = await officeRepo.createOffice(name: 'কেরানীগঞ্জ ভূমি অফিস');
       final app = await appRepo.createApplication(

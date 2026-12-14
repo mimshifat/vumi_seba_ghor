@@ -70,497 +70,21 @@ class _ApplicationDetailScreenState
   }
 
   void _showStatusChangeDialog() {
-    String selectedStatus = _app.status;
-    final noteController = TextEditingController();
-    final amountController = TextEditingController();
-    DateTime hearingDate = DateTime.now().add(const Duration(days: 7));
-    TimeOfDay hearingTime = const TimeOfDay(hour: 11, minute: 0);
-    bool createHearingTask = true;
-
-    showDialog(
+    showDialog<void>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (context, setDialogState) {
-          Widget buildStatusChip(String st) {
-            final isSelected = selectedStatus == st;
-            final color = AppColors.getStatusColor(st);
-            return ChoiceChip(
-              label: Text(st),
-              selected: isSelected,
-              onSelected: (sel) {
-                if (sel) {
-                  setDialogState(() {
-                    selectedStatus = st;
-                  });
-                }
-              },
-              selectedColor: color.withValues(alpha: 0.16),
-              backgroundColor: const Color(0xFFF1F5F9),
-              labelStyle: TextStyle(
-                color: isSelected ? color : AppColors.textPrimary,
-                fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                fontSize: 12,
-                fontFamily: AppTypography.fontFamily,
+      builder: (_) => _StatusChangeDialog(
+        app: _app,
+        onStatusUpdated: (targetStatus) {
+          if (!mounted) return;
+          setState(() {
+            _app = _app.copyWith(status: targetStatus);
+          });
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                'ফাইলের অবস্থা সফলভাবে "$targetStatus" এ হালনাগাদ হয়েছে।',
               ),
-              side: BorderSide(
-                color: isSelected ? color : const Color(0xFFCBD5E1),
-                width: isSelected ? 1.5 : 1.0,
-              ),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
-              ),
-            );
-          }
-
-          return Dialog(
-            backgroundColor: Colors.white,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppSpacing.radiusXl),
-            ),
-            insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                maxHeight: MediaQuery.of(context).size.height * 0.88,
-              ),
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.all(AppSpacing.base + 2),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // Dialog Header
-                    Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(8),
-                          decoration: BoxDecoration(
-                            color: AppColors.primarySurface,
-                            borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
-                          ),
-                          child: const Icon(Icons.swap_horiz_rounded, color: AppColors.primary, size: 20),
-                        ),
-                        const SizedBox(width: AppSpacing.sm),
-                        Expanded(
-                          child: Text(
-                            'আবেদনের অবস্থা পরিবর্তন',
-                            style: AppTypography.headingSmall.copyWith(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 16.5,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: AppSpacing.sm),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF1F5F9),
-                        borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const Text(
-                            'বর্তমান অবস্থা: ',
-                            style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
-                          ),
-                          Text(
-                            _app.status,
-                            style: TextStyle(
-                              color: AppColors.getStatusColor(_app.status),
-                              fontWeight: FontWeight.w700,
-                              fontSize: 12,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.md),
-
-                    // Section 1: Normal Happy Flow
-                    Row(
-                      children: [
-                        const Icon(Icons.timeline_rounded, size: 14, color: AppColors.primary),
-                        const SizedBox(width: 4),
-                        Expanded(
-                          child: Text(
-                            'স্বাভাবিক অগ্রগতি (ধাপসমূহ):',
-                            style: AppTypography.labelMedium.copyWith(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.textPrimary,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: DemoStore.progressStatuses.map(buildStatusChip).toList(),
-                    ),
-                    const SizedBox(height: AppSpacing.sm + 4),
-
-                    // Section 2: Exceptions
-                    Row(
-                      children: [
-                        const Icon(Icons.error_outline_rounded, size: 14, color: AppColors.amber),
-                        const SizedBox(width: 4),
-                        Expanded(
-                          child: Text(
-                            'বিশেষ অবস্থা বা আপত্তি:',
-                            style: AppTypography.labelMedium.copyWith(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
-                              color: AppColors.textSecondary,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: DemoStore.exceptionStatuses.map(buildStatusChip).toList(),
-                    ),
-
-                    // Hearing Date & Time Picker (visible when 'শুনানি' selected)
-                    if (selectedStatus == 'শুনানি') ...[
-                      const SizedBox(height: AppSpacing.md),
-                      Container(
-                        padding: const EdgeInsets.all(AppSpacing.sm + 4),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFFAF5FF),
-                          borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-                          border: Border.all(color: const Color(0xFFE9D5FF)),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Container(
-                                  padding: const EdgeInsets.all(5),
-                                  decoration: BoxDecoration(
-                                    color: Colors.white,
-                                    borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
-                                  ),
-                                  child: const Icon(Icons.event_rounded, size: 15, color: Color(0xFF7C3AED)),
-                                ),
-                                const SizedBox(width: 8),
-                                const Expanded(
-                                  child: Text(
-                                    'শুনানির তারিখ ও সময় নির্ধারণ',
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w700,
-                                      color: Color(0xFF6D28D9),
-                                    ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 8),
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: InkWell(
-                                    onTap: () async {
-                                      final picked = await showDatePicker(
-                                        context: context,
-                                        initialDate: hearingDate,
-                                        firstDate: DateTime.now().subtract(const Duration(days: 30)),
-                                        lastDate: DateTime.now().add(const Duration(days: 365)),
-                                      );
-                                      if (picked != null) {
-                                        setDialogState(() => hearingDate = picked);
-                                      }
-                                    },
-                                    borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                                      decoration: BoxDecoration(
-                                        color: Colors.white,
-                                        borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
-                                        border: Border.all(color: const Color(0xFFDDD6FE)),
-                                      ),
-                                      child: Row(
-                                        children: [
-                                          const Icon(Icons.calendar_today_rounded, size: 13, color: Color(0xFF7C3AED)),
-                                          const SizedBox(width: 6),
-                                          Text(
-                                            '${BengaliDigits.toBengali(hearingDate.day)}/${BengaliDigits.toBengali(hearingDate.month)}/${BengaliDigits.toBengali(hearingDate.year)}',
-                                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: InkWell(
-                                    onTap: () async {
-                                      final picked = await showTimePicker(
-                                        context: context,
-                                        initialTime: hearingTime,
-                                      );
-                                      if (picked != null) {
-                                        setDialogState(() => hearingTime = picked);
-                                      }
-                                    },
-                                    borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                                      decoration: BoxDecoration(
-                                        color: Colors.white,
-                                        borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
-                                        border: Border.all(color: const Color(0xFFDDD6FE)),
-                                      ),
-                                      child: Row(
-                                        children: [
-                                          const Icon(Icons.access_time_rounded, size: 13, color: Color(0xFF7C3AED)),
-                                          const SizedBox(width: 6),
-                                          Text(
-                                            '${BengaliDigits.toBengali(hearingTime.hourOfPeriod == 0 ? 12 : hearingTime.hourOfPeriod)}:${BengaliDigits.toBengali(hearingTime.minute.toString().padLeft(2, '0'))} ${hearingTime.period == DayPeriod.am ? 'সকাল' : 'বিকাল'}',
-                                            style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 6),
-                            Row(
-                              children: [
-                                SizedBox(
-                                  width: 22,
-                                  height: 22,
-                                  child: Checkbox(
-                                    value: createHearingTask,
-                                    activeColor: const Color(0xFF7C3AED),
-                                    onChanged: (val) => setDialogState(() => createHearingTask = val ?? true),
-                                    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                                  ),
-                                ),
-                                const SizedBox(width: 6),
-                                const Expanded(
-                                  child: Text(
-                                    'টাস্ক তালিকায় শুনানির রিমাইন্ডার যোগ করুন',
-                                    style: TextStyle(fontSize: 11.5, color: Color(0xFF4C1D95)),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-
-                    const SizedBox(height: AppSpacing.base),
-
-                    // Modern Financial Entry Section
-                    Container(
-                      padding: const EdgeInsets.all(AppSpacing.md),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF8FAFC),
-                        borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-                        border: Border.all(color: const Color(0xFFE2E8F0)),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              Container(
-                                padding: const EdgeInsets.all(5),
-                                decoration: BoxDecoration(
-                                  color: Colors.white,
-                                  borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
-                                  border: Border.all(color: const Color(0xFFE2E8F0)),
-                                ),
-                                child: const Icon(
-                                  Icons.receipt_long_outlined,
-                                  size: 15,
-                                  color: AppColors.slate700,
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Text(
-                                'কাজের খরচ বা ফি',
-                                style: AppTypography.titleMedium.copyWith(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w700,
-                                  color: AppColors.slate800,
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 5),
-                          const Text(
-                            'এই ধাপে কোনো খরচ বা ফি প্রদান করলে লিখুন, অন্যথায় খালি রাখুন।',
-                            style: TextStyle(fontSize: 11.5, color: AppColors.textMuted, height: 1.3),
-                          ),
-                          const SizedBox(height: AppSpacing.sm),
-
-                          // Amount Field
-                          TextField(
-                            controller: amountController,
-                            keyboardType: TextInputType.number,
-                            onChanged: (_) => setDialogState(() {}),
-                            decoration: InputDecoration(
-                              labelText: 'খরচের পরিমাণ',
-                              hintText: '০',
-                              prefixText: '৳ ',
-                              filled: true,
-                              fillColor: Colors.white,
-                              isDense: true,
-                              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
-                                borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
-                              ),
-                              enabledBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
-                                borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
-                              ),
-                              focusedBorder: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
-                                borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-
-                    const SizedBox(height: AppSpacing.base),
-                    TextField(
-                      controller: noteController,
-                      maxLines: 2,
-                      decoration: InputDecoration(
-                        labelText: 'বিবরণ বা অগ্রগতি নোট',
-                        hintText: 'অগ্রগতি বা প্রয়োজনীয় মন্তব্য লিখুন (ঐচ্ছিক)...',
-                        filled: true,
-                        fillColor: const Color(0xFFF8FAFC),
-                        contentPadding: const EdgeInsets.all(12),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-                          borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
-                        ),
-                        enabledBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-                          borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
-                        ),
-                        focusedBorder: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-                          borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: AppSpacing.lg),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: AppButton(
-                            text: 'বাতিল',
-                            variant: ButtonVariant.outline,
-                            height: 42,
-                            onPressed: () => Navigator.pop(ctx),
-                          ),
-                        ),
-                        const SizedBox(width: AppSpacing.md),
-                        Expanded(
-                          child: AppButton(
-                            text: 'অবস্থা হালনাগাদ',
-                            height: 42,
-                            onPressed: () async {
-                              final rawAmount = amountController.text
-                                  .replaceAll(',', '')
-                                  .replaceAll('৳', '')
-                                  .trim();
-                              final taka = int.tryParse(BengaliDigits.toEnglish(rawAmount)) ?? 0;
-                              final expensePaisa = taka > 0 ? Money.fromTaka(taka).paisa : null;
-                              final userNote = noteController.text.trim();
-
-                              final statusChanged = selectedStatus != _app.status;
-                              final hasExpense = taka > 0;
-
-                              if (!statusChanged && !hasExpense && userNote.isEmpty) {
-                                Navigator.pop(ctx);
-                                return;
-                              }
-
-                              DateTime? hDueDate;
-                              String? hTaskTitle;
-                              if (selectedStatus == 'শুনানি' && createHearingTask) {
-                                hDueDate = DateTime(
-                                  hearingDate.year,
-                                  hearingDate.month,
-                                  hearingDate.day,
-                                  hearingTime.hour,
-                                  hearingTime.minute,
-                                );
-                                hTaskTitle = '${_app.applicantName} - শুনানিতে উপস্থিতি';
-                              }
-
-                              try {
-                                await ref
-                                    .read(applicationControllerProvider.notifier)
-                                    .transitionStatus(
-                                      applicationId: _app.id,
-                                      newStatus: selectedStatus,
-                                      note: userNote.isNotEmpty ? userNote : null,
-                                      feeExpensePaisa: expensePaisa,
-                                      feeExpenseCategory: 'কাজের খরচ',
-                                      hearingTaskTitle: hTaskTitle,
-                                      hearingTaskDueDate: hDueDate,
-                                      hearingTaskPriority: 'জরুরি',
-                                    );
-
-                                if (!ctx.mounted) return;
-                                Navigator.pop(ctx);
-
-                                if (mounted) {
-                                  setState(() {
-                                    _app = _app.copyWith(status: selectedStatus);
-                                  });
-                                }
-
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text('ফাইলের অবস্থা সফলভাবে "$selectedStatus" এ হালনাগাদ হয়েছে।'),
-                                    backgroundColor: AppColors.emerald,
-                                  ),
-                                );
-                              } catch (e) {
-                                if (!ctx.mounted) return;
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text(e.toString()),
-                                    backgroundColor: AppColors.rose,
-                                  ),
-                                );
-                              }
-                            },
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
+              backgroundColor: AppColors.emerald,
             ),
           );
         },
@@ -3323,6 +2847,732 @@ class _DetailCopyButtonState extends State<_DetailCopyButton> {
       padding: const EdgeInsets.only(left: 6),
       constraints: const BoxConstraints(),
       onPressed: _onCopy,
+    );
+  }
+}
+
+class _StatusChangeDialog extends ConsumerStatefulWidget {
+  final DemoApplication app;
+  final ValueChanged<String> onStatusUpdated;
+
+  const _StatusChangeDialog({
+    required this.app,
+    required this.onStatusUpdated,
+  });
+
+  @override
+  ConsumerState<_StatusChangeDialog> createState() =>
+      _StatusChangeDialogState();
+}
+
+class _StatusChangeDialogState extends ConsumerState<_StatusChangeDialog> {
+  final TextEditingController _noteController = TextEditingController();
+  final TextEditingController _amountController = TextEditingController();
+
+  String? _selectedStatus;
+  DateTime _hearingDate = DateTime.now().add(const Duration(days: 7));
+  TimeOfDay _hearingTime = const TimeOfDay(hour: 11, minute: 0);
+  bool _createHearingTask = true;
+  bool _isSubmitting = false;
+  String? _dialogError;
+
+  @override
+  void dispose() {
+    _noteController.dispose();
+    _amountController.dispose();
+    super.dispose();
+  }
+
+  String? _pickInitialStatus(Set<String> usedStatuses) {
+    final currentIdx = DemoStore.progressStatuses.indexOf(widget.app.status);
+    if (currentIdx >= 0) {
+      for (var i = currentIdx + 1; i < DemoStore.progressStatuses.length; i++) {
+        final candidate = DemoStore.progressStatuses[i];
+        if (!usedStatuses.contains(candidate)) return candidate;
+      }
+    }
+    for (final st in DemoStore.progressStatuses) {
+      if (!usedStatuses.contains(st)) return st;
+    }
+    for (final st in DemoStore.exceptionStatuses) {
+      if (!usedStatuses.contains(st)) return st;
+    }
+    return null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final liveHistory = ref
+        .watch(applicationStatusHistoryProvider(widget.app.id))
+        .valueOrNull;
+    final liveExpenses =
+        ref.watch(applicationExpensesProvider(widget.app.id)).valueOrNull;
+    final livePayments =
+        ref.watch(applicationPaymentsProvider(widget.app.id)).valueOrNull;
+
+    final usedStatuses = <String>{
+      widget.app.status,
+      ...widget.app.statusHistory.map((h) => h.newStatus),
+      if (liveHistory != null) ...liveHistory.map((h) => h.newStatus),
+    };
+
+    final statusesWithAmount = <String>{
+      ...widget.app.expenses
+          .where((e) => e.isStatusExpense && e.statusName != null)
+          .map((e) => e.statusName!),
+      ...widget.app.payments
+          .where((p) => p.isStatusFee && p.statusName != null)
+          .map((p) => p.statusName!),
+      if (liveExpenses != null)
+        ...liveExpenses
+            .where((e) => e.isStatusExp == 1 && e.statusName != null)
+            .map((e) => e.statusName!),
+      if (livePayments != null)
+        ...livePayments
+            .where((p) => p.isStatusFee == 1 && p.statusName != null)
+            .map((p) => p.statusName!),
+    };
+
+    if (_selectedStatus == null || usedStatuses.contains(_selectedStatus)) {
+      _selectedStatus = _pickInitialStatus(usedStatuses);
+    }
+
+    final currentSelection = _selectedStatus;
+    final amountLocked =
+        currentSelection == null || statusesWithAmount.contains(currentSelection);
+
+    Widget buildStatusChip(String st) {
+      final isUsed = usedStatuses.contains(st);
+      final isSelected = !isUsed && currentSelection == st;
+      final color = AppColors.getStatusColor(st);
+      return ChoiceChip(
+        label: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (isUsed) ...[
+              const Icon(
+                Icons.check_circle_outline_rounded,
+                size: 13,
+                color: AppColors.textMuted,
+              ),
+              const SizedBox(width: 4),
+            ],
+            Text(st),
+          ],
+        ),
+        selected: isSelected,
+        onSelected: isUsed
+            ? null
+            : (sel) {
+                if (sel) {
+                  setState(() {
+                    _selectedStatus = st;
+                    _dialogError = null;
+                    if (statusesWithAmount.contains(st)) {
+                      _amountController.clear();
+                    }
+                  });
+                }
+              },
+        selectedColor: color.withValues(alpha: 0.16),
+        disabledColor: const Color(0xFFF1F5F9),
+        backgroundColor: const Color(0xFFF1F5F9),
+        labelStyle: TextStyle(
+          color: isUsed
+              ? AppColors.textMuted
+              : isSelected
+                  ? color
+                  : AppColors.textPrimary,
+          fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+          fontSize: 12,
+          fontFamily: AppTypography.fontFamily,
+        ),
+        side: BorderSide(
+          color: isUsed
+              ? const Color(0xFFE2E8F0)
+              : isSelected
+                  ? color
+                  : const Color(0xFFCBD5E1),
+          width: isSelected ? 1.5 : 1.0,
+        ),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppSpacing.radiusPill),
+        ),
+      );
+    }
+
+    return Dialog(
+      backgroundColor: Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppSpacing.radiusXl),
+      ),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(context).size.height * 0.88,
+        ),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(AppSpacing.base + 2),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Dialog Header
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: AppColors.primarySurface,
+                      borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+                    ),
+                    child: const Icon(
+                      Icons.swap_horiz_rounded,
+                      color: AppColors.primary,
+                      size: 20,
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: Text(
+                      'আবেদনের অবস্থা পরিবর্তন',
+                      style: AppTypography.headingSmall.copyWith(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 16.5,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppSpacing.sm),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF1F5F9),
+                  borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text(
+                      'বর্তমান অবস্থা: ',
+                      style: TextStyle(
+                        color: AppColors.textSecondary,
+                        fontSize: 12,
+                      ),
+                    ),
+                    Text(
+                      widget.app.status,
+                      style: TextStyle(
+                        color: AppColors.getStatusColor(widget.app.status),
+                        fontWeight: FontWeight.w700,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+
+              // Section 1: Normal Happy Flow
+              Row(
+                children: [
+                  const Icon(
+                    Icons.timeline_rounded,
+                    size: 14,
+                    color: AppColors.primary,
+                  ),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Text(
+                      'স্বাভাবিক অগ্রগতি (ধাপসমূহ):',
+                      style: AppTypography.labelMedium.copyWith(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textPrimary,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children:
+                    DemoStore.progressStatuses.map(buildStatusChip).toList(),
+              ),
+              const SizedBox(height: AppSpacing.sm + 4),
+
+              // Section 2: Exceptions
+              Row(
+                children: [
+                  const Icon(
+                    Icons.error_outline_rounded,
+                    size: 14,
+                    color: AppColors.amber,
+                  ),
+                  const SizedBox(width: 4),
+                  Expanded(
+                    child: Text(
+                      'বিশেষ অবস্থা বা আপত্তি:',
+                      style: AppTypography.labelMedium.copyWith(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textSecondary,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children:
+                    DemoStore.exceptionStatuses.map(buildStatusChip).toList(),
+              ),
+
+              // Hearing Date & Time Picker (visible when 'শুনানি' selected)
+              if (currentSelection == 'শুনানি') ...[
+                const SizedBox(height: AppSpacing.md),
+                Container(
+                  padding: const EdgeInsets.all(AppSpacing.sm + 4),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFAF5FF),
+                    borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+                    border: Border.all(color: const Color(0xFFE9D5FF)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(5),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius:
+                                  BorderRadius.circular(AppSpacing.radiusSm),
+                            ),
+                            child: const Icon(
+                              Icons.event_rounded,
+                              size: 15,
+                              color: Color(0xFF7C3AED),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          const Expanded(
+                            child: Text(
+                              'শুনানির তারিখ ও সময় নির্ধারণ',
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                color: Color(0xFF6D28D9),
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: InkWell(
+                              onTap: () async {
+                                final picked = await showDatePicker(
+                                  context: context,
+                                  initialDate: _hearingDate,
+                                  firstDate: DateTime.now()
+                                      .subtract(const Duration(days: 30)),
+                                  lastDate: DateTime.now()
+                                      .add(const Duration(days: 365)),
+                                );
+                                if (picked != null && mounted) {
+                                  setState(() => _hearingDate = picked);
+                                }
+                              },
+                              borderRadius:
+                                  BorderRadius.circular(AppSpacing.radiusSm),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 8,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius:
+                                      BorderRadius.circular(AppSpacing.radiusSm),
+                                  border: Border.all(
+                                    color: const Color(0xFFDDD6FE),
+                                  ),
+                                ),
+                                child: Row(
+                                  children: [
+                                    const Icon(
+                                      Icons.calendar_today_rounded,
+                                      size: 13,
+                                      color: Color(0xFF7C3AED),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      '${BengaliDigits.toBengali(_hearingDate.day)}/${BengaliDigits.toBengali(_hearingDate.month)}/${BengaliDigits.toBengali(_hearingDate.year)}',
+                                      style: const TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: InkWell(
+                              onTap: () async {
+                                final picked = await showTimePicker(
+                                  context: context,
+                                  initialTime: _hearingTime,
+                                );
+                                if (picked != null && mounted) {
+                                  setState(() => _hearingTime = picked);
+                                }
+                              },
+                              borderRadius:
+                                  BorderRadius.circular(AppSpacing.radiusSm),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 8,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius:
+                                      BorderRadius.circular(AppSpacing.radiusSm),
+                                  border: Border.all(
+                                    color: const Color(0xFFDDD6FE),
+                                  ),
+                                ),
+                                child: Row(
+                                  children: [
+                                    const Icon(
+                                      Icons.access_time_rounded,
+                                      size: 13,
+                                      color: Color(0xFF7C3AED),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      '${BengaliDigits.toBengali(_hearingTime.hourOfPeriod == 0 ? 12 : _hearingTime.hourOfPeriod)}:${BengaliDigits.toBengali(_hearingTime.minute.toString().padLeft(2, '0'))} ${_hearingTime.period == DayPeriod.am ? 'সকাল' : 'বিকাল'}',
+                                      style: const TextStyle(
+                                        fontSize: 11.5,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      Row(
+                        children: [
+                          SizedBox(
+                            width: 22,
+                            height: 22,
+                            child: Checkbox(
+                              value: _createHearingTask,
+                              activeColor: const Color(0xFF7C3AED),
+                              onChanged: (val) => setState(
+                                () => _createHearingTask = val ?? true,
+                              ),
+                              materialTapTargetSize:
+                                  MaterialTapTargetSize.shrinkWrap,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          const Expanded(
+                            child: Text(
+                              'টাস্ক তালিকায় শুনানির রিমাইন্ডার যোগ করুন',
+                              style: TextStyle(
+                                fontSize: 11.5,
+                                color: Color(0xFF4C1D95),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+
+              const SizedBox(height: AppSpacing.base),
+
+              // Modern Financial Entry Section
+              Container(
+                padding: const EdgeInsets.all(AppSpacing.md),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF8FAFC),
+                  borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(5),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius:
+                                BorderRadius.circular(AppSpacing.radiusSm),
+                            border: Border.all(color: const Color(0xFFE2E8F0)),
+                          ),
+                          child: const Icon(
+                            Icons.receipt_long_outlined,
+                            size: 15,
+                            color: AppColors.slate700,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Text(
+                          'কাজের খরচ বা ফি',
+                          style: AppTypography.titleMedium.copyWith(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.slate800,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 5),
+                    Text(
+                      amountLocked
+                          ? (currentSelection == null
+                              ? 'সবগুলো অবস্থা ইতিমধ্যে ব্যবহৃত হয়েছে।'
+                              : '"$currentSelection" অবস্থার জন্য ইতিমধ্যে খরচ/অ্যামাউন্ট যুক্ত করা হয়েছে।')
+                          : 'এই ধাপে কোনো খরচ বা ফি প্রদান করলে লিখুন, অন্যথায় খালি রাখুন।',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color:
+                            amountLocked ? AppColors.amber : AppColors.textMuted,
+                        height: 1.3,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpacing.sm),
+
+                    // Amount Field
+                    TextField(
+                      controller: _amountController,
+                      enabled: !amountLocked,
+                      keyboardType: TextInputType.number,
+                      onChanged: (_) => setState(() {}),
+                      decoration: InputDecoration(
+                        labelText: 'খরচের পরিমাণ',
+                        hintText: '০',
+                        prefixText: '৳ ',
+                        filled: true,
+                        fillColor: amountLocked
+                            ? const Color(0xFFF1F5F9)
+                            : Colors.white,
+                        isDense: true,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        border: OutlineInputBorder(
+                          borderRadius:
+                              BorderRadius.circular(AppSpacing.radiusSm),
+                          borderSide:
+                              const BorderSide(color: Color(0xFFCBD5E1)),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius:
+                              BorderRadius.circular(AppSpacing.radiusSm),
+                          borderSide:
+                              const BorderSide(color: Color(0xFFCBD5E1)),
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius:
+                              BorderRadius.circular(AppSpacing.radiusSm),
+                          borderSide: const BorderSide(
+                            color: AppColors.primary,
+                            width: 1.5,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              if (_dialogError != null) ...[
+                const SizedBox(height: AppSpacing.sm),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.roseSurface,
+                    borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+                    border: Border.all(color: AppColors.roseLight),
+                  ),
+                  child: Text(
+                    _dialogError!,
+                    style: const TextStyle(
+                      color: AppColors.rose,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+
+              const SizedBox(height: AppSpacing.base),
+              TextField(
+                controller: _noteController,
+                maxLines: 2,
+                decoration: InputDecoration(
+                  labelText: 'বিবরণ বা অগ্রগতি নোট',
+                  hintText: 'অগ্রগতি বা প্রয়োজনীয় মন্তব্য লিখুন (ঐচ্ছিক)...',
+                  filled: true,
+                  fillColor: const Color(0xFFF8FAFC),
+                  contentPadding: const EdgeInsets.all(12),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+                    borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+                    borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+                    borderSide: const BorderSide(
+                      color: AppColors.primary,
+                      width: 1.5,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.lg),
+              Row(
+                children: [
+                  Expanded(
+                    child: AppButton(
+                      text: 'বাতিল',
+                      variant: ButtonVariant.outline,
+                      height: 42,
+                      onPressed:
+                          _isSubmitting ? null : () => Navigator.pop(context),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(
+                    child: AppButton(
+                      text: 'অবস্থা হালনাগাদ',
+                      height: 42,
+                      isLoading: _isSubmitting,
+                      onPressed: (currentSelection == null ||
+                              usedStatuses.contains(currentSelection) ||
+                              _isSubmitting)
+                          ? null
+                          : () async {
+                              final targetStatus = currentSelection;
+                              final rawAmount = _amountController.text
+                                  .replaceAll(',', '')
+                                  .replaceAll('৳', '')
+                                  .trim();
+                              final taka = int.tryParse(
+                                    BengaliDigits.toEnglish(rawAmount),
+                                  ) ??
+                                  0;
+                              if (taka > 0 &&
+                                  statusesWithAmount.contains(targetStatus)) {
+                                setState(() {
+                                  _dialogError =
+                                      '"$targetStatus" অবস্থার জন্য ইতিমধ্যে খরচ যুক্ত করা হয়েছে।';
+                                });
+                                return;
+                              }
+
+                              final expensePaisa =
+                                  taka > 0 ? Money.fromTaka(taka).paisa : null;
+                              final userNote = _noteController.text.trim();
+
+                              DateTime? hDueDate;
+                              String? hTaskTitle;
+                              if (targetStatus == 'শুনানি' &&
+                                  _createHearingTask) {
+                                hDueDate = DateTime(
+                                  _hearingDate.year,
+                                  _hearingDate.month,
+                                  _hearingDate.day,
+                                  _hearingTime.hour,
+                                  _hearingTime.minute,
+                                );
+                                hTaskTitle =
+                                    '${widget.app.applicantName} - শুনানিতে উপস্থিতি';
+                              }
+
+                              setState(() {
+                                _isSubmitting = true;
+                                _dialogError = null;
+                              });
+
+                              final ok = await ref
+                                  .read(applicationControllerProvider.notifier)
+                                  .transitionStatus(
+                                    applicationId: widget.app.id,
+                                    newStatus: targetStatus,
+                                    note: userNote.isNotEmpty ? userNote : null,
+                                    feeExpensePaisa: expensePaisa,
+                                    feeExpenseCategory: 'কাজের খরচ',
+                                    hearingTaskTitle: hTaskTitle,
+                                    hearingTaskDueDate: hDueDate,
+                                    hearingTaskPriority: 'জরুরি',
+                                  );
+
+                              if (!ok) {
+                                final err = ref
+                                    .read(applicationControllerProvider)
+                                    .error;
+                                final msg = err is AppFailure
+                                    ? err.message
+                                    : (err?.toString() ??
+                                        'অবস্থা হালনাগাদ করা যায়নি।');
+                                if (!mounted) return;
+                                setState(() {
+                                  _isSubmitting = false;
+                                  _dialogError = msg;
+                                });
+                                return;
+                              }
+
+                              if (!context.mounted) return;
+                              Navigator.pop(context);
+                              widget.onStatusUpdated(targetStatus);
+                            },
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

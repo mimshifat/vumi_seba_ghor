@@ -472,16 +472,49 @@ class ApplicationRepository {
     String? hearingTaskPriority,
   }) async {
     try {
-      final app = await _db.applicationDao.getApplicationById(applicationId);
-      if (app == null) {
-        throw AppFailure.custom('আবেদনটি খুঁজে পাওয়া যায়নি।');
-      }
-
-      final prevStatus = app.status;
-      final now = DateTime.now().millisecondsSinceEpoch;
-      final statusHistoryId = _uuid.v4();
-
       await _db.transaction(() async {
+        final app = await _db.applicationDao.getApplicationById(applicationId);
+        if (app == null) {
+          throw AppFailure.custom('আবেদনটি খুঁজে পাওয়া যায়নি।');
+        }
+
+        final history =
+            await _db.applicationDao.getStatusHistory(applicationId);
+        final usedStatuses = <String>{
+          app.status,
+          ...history.map((h) => h.newStatus),
+        };
+        if (usedStatuses.contains(newStatus)) {
+          throw AppFailure.custom(
+            '"$newStatus" অবস্থাটি ইতিমধ্যে ব্যবহার করা হয়েছে। একই অবস্থা দ্বিতীয়বার নেওয়া যাবে না।',
+          );
+        }
+
+        final hasAmount =
+            (feeExpensePaisa != null && feeExpensePaisa > 0) ||
+            (paymentReceivedPaisa != null && paymentReceivedPaisa > 0);
+        if (hasAmount) {
+          final existingExpenses =
+              await _db.financeDao.getExpensesForApplication(applicationId);
+          final hasStatusExpense = existingExpenses.any(
+            (e) => e.isStatusExp == 1 && e.statusName == newStatus,
+          );
+          final existingPayments =
+              await _db.financeDao.getPaymentsForApplication(applicationId);
+          final hasStatusPayment = existingPayments.any(
+            (p) => p.isStatusFee == 1 && p.statusName == newStatus,
+          );
+          if (hasStatusExpense || hasStatusPayment) {
+            throw AppFailure.custom(
+              '"$newStatus" অবস্থার জন্য ইতিমধ্যে খরচ বা ফি যুক্ত করা হয়েছে।',
+            );
+          }
+        }
+
+        final prevStatus = app.status;
+        final now = DateTime.now().millisecondsSinceEpoch;
+        final statusHistoryId = _uuid.v4();
+
         // ১. আবেদন টেবিল অবস্থা আপডেট
         await (_db.update(_db.applications)
               ..where((tbl) => tbl.id.equals(applicationId)))

@@ -450,7 +450,7 @@ class ApplicationController extends MutationController {
   }
 
   /// পর্যায়ক্রমিক অবস্থা রূপান্তর (একক ট্রানজ্যাকশন)
-  Future<void> transitionStatus({
+  Future<bool> transitionStatus({
     required String applicationId,
     required String newStatus,
     String? note,
@@ -462,18 +462,22 @@ class ApplicationController extends MutationController {
     DateTime? hearingTaskDueDate,
     String? hearingTaskPriority,
   }) async {
-    await execute(() => _repo.transitionStatus(
-          applicationId: applicationId,
-          newStatus: newStatus,
-          note: note,
-          feeExpensePaisa: feeExpensePaisa,
-          feeExpenseCategory: feeExpenseCategory,
-          paymentReceivedPaisa: paymentReceivedPaisa,
-          paymentMethod: paymentMethod,
-          hearingTaskTitle: hearingTaskTitle,
-          hearingTaskDueDate: hearingTaskDueDate,
-          hearingTaskPriority: hearingTaskPriority,
-        ));
+    final ok = await execute(() async {
+      await _repo.transitionStatus(
+        applicationId: applicationId,
+        newStatus: newStatus,
+        note: note,
+        feeExpensePaisa: feeExpensePaisa,
+        feeExpenseCategory: feeExpenseCategory,
+        paymentReceivedPaisa: paymentReceivedPaisa,
+        paymentMethod: paymentMethod,
+        hearingTaskTitle: hearingTaskTitle,
+        hearingTaskDueDate: hearingTaskDueDate,
+        hearingTaskPriority: hearingTaskPriority,
+      );
+      return true;
+    });
+    if (ok != true) return false;
     _invalidateAll();
     _ref?.invalidate(applicationStatusHistoryProvider(applicationId));
     _ref?.invalidate(applicationDetailProvider(applicationId));
@@ -483,6 +487,7 @@ class ApplicationController extends MutationController {
     _ref?.invalidate(todayTasksCountProvider);
     _ref?.invalidate(tasksStreamProvider);
     _ref?.invalidate(applicationStatusCountsProvider);
+    return true;
   }
 
   /// বকেয়া মওকুফ ও নিষ্পত্তি চিহ্নিতকরণ

@@ -98,7 +98,7 @@ void main() {
       expect(batches.first.items.length, 10);
     });
 
-    test('আগে প্রিন্ট হওয়া আবেদন অন্য অবস্থায় গিয়ে আবার প্রস্তাব প্রেরণে এলে পুনরায় তালিকায় আসে',
+    test('প্রস্তাব প্রেরণ থেকে অন্য অবস্থায় যাওয়ার পর আবার প্রস্তাব প্রেরণে নেওয়া যায় না',
         () async {
       final app = await createInProposalStatus(
         name: 'রহিম উদ্দিন',
@@ -115,17 +115,18 @@ void main() {
         applicationId: app.id,
         newStatus: 'সংশোধন প্রয়োজন',
       );
-      await appRepo.transitionStatus(
-        applicationId: app.id,
-        newStatus: 'প্রস্তাব প্রেরণ',
+      await expectLater(
+        () => appRepo.transitionStatus(
+          applicationId: app.id,
+          newStatus: 'প্রস্তাব প্রেরণ',
+        ),
+        throwsA(isA<AppFailure>()),
       );
 
-      final reopenedPending = await printRepo.getPendingProposals();
-      expect(reopenedPending.length, 1);
-      expect(reopenedPending.first.application.id, app.id);
+      expect(await printRepo.getPendingProposals(), isEmpty);
     });
 
-    test('প্রস্তাব প্রেরণ থেকে একই অবস্থায় (প্রস্তাব প্রেরণ) নোট/ফি লগ করলে পুরোনো কেস পুনরায় পেন্ডিং হয় না',
+    test('প্রস্তাব প্রেরণ থেকে একই অবস্থায় (প্রস্তাব প্রেরণ) নোট/ফি লগ করা যায় না',
         () async {
       final app = await createInProposalStatus(
         name: 'সেলিম মিয়া',
@@ -136,14 +137,19 @@ void main() {
       await printRepo.createPrintBatch(candidates: pending);
       expect(await printRepo.getPendingProposals(), isEmpty);
 
-      // একই অবস্থায় নোট যোগ করার জন্য ট্রানজিশন
-      await appRepo.transitionStatus(
-        applicationId: app.id,
-        newStatus: 'প্রস্তাব প্রেরণ',
-        note: 'কাগজপত্র যাচাই হয়েছে',
+      // একই অবস্থায় দ্বিতীয়বার ট্রানজিশন বা খরচ যোগ করা অনুমোদিত নয়
+      await expectLater(
+        () => appRepo.transitionStatus(
+          applicationId: app.id,
+          newStatus: 'প্রস্তাব প্রেরণ',
+          note: 'কাগজপত্র যাচাই হয়েছে',
+          feeExpensePaisa: 7000,
+        ),
+        throwsA(isA<AppFailure>()),
       );
 
       expect(await printRepo.getPendingProposals(), isEmpty);
+      expect(await db.financeDao.getExpensesForApplication(app.id), isEmpty);
     });
 
     test('কেস নম্বর ছাড়া প্রিন্ট হওয়ার পর কেস নম্বর আপডেট করলে আবেদনটি পুনরায় প্রিন্ট বাকি তালিকায় আসে',
