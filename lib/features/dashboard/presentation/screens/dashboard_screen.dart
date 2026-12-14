@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/constants/app_typography.dart';
-import '../../../../core/demo/demo_data.dart';
 import '../../../../core/utils/bengali_digits.dart';
 import '../../../../core/utils/responsive.dart';
 import '../../../applications/data/services/land_portal_helper.dart';
@@ -11,7 +10,6 @@ import '../../../applications/presentation/providers/application_providers.dart'
 import '../../../applications/presentation/screens/application_create_screen.dart';
 import '../../../applications/presentation/screens/application_list_screen.dart';
 import '../../../applications/presentation/screens/land_portal_webview_screen.dart';
-import '../../../applications/presentation/widgets/application_card.dart';
 import '../../../backup/presentation/screens/backup_restore_screen.dart';
 import '../../../persons/presentation/screens/person_list_screen.dart';
 import '../../../tasks/presentation/providers/task_providers.dart';
@@ -37,6 +35,21 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       MaterialPageRoute(builder: (ctx) => const TaskListScreen()),
     );
     _isNavigatingToTasks = false;
+  }
+
+  void _openFilteredApplications(String filterKey) {
+    ref
+        .read(applicationFilterProvider.notifier)
+        .applyDashboardStatusFilter(filterKey);
+    if (widget.onNavigateTab != null) {
+      widget.onNavigateTab!(1);
+    } else {
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (ctx) => ApplicationListScreen(initialStatusFilter: filterKey),
+        ),
+      );
+    }
   }
 
   String _getTodayFormatted() {
@@ -65,26 +78,74 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     final apps = appsAsync.valueOrNull ?? const [];
     final totalCount = apps.length;
 
-    final ongoingCount = apps
-        .where((a) =>
-            a.application.status != 'সম্পন্ন' &&
-            a.application.status != 'নামঞ্জুর' &&
-            a.application.status != 'বাতিল')
-        .length;
-    final hearingCount =
-        apps.where((a) => a.application.status == 'শুনানি').length;
-    final passedCount = apps
-        .where((a) =>
-            a.application.status == 'মঞ্জুর' ||
-            a.application.status == 'ডিসিআর প্রস্তুত' ||
-            a.application.status == 'পাশ' ||
-            a.application.status == 'PER')
-        .length;
-    final completedCount =
-        apps.where((a) => a.application.status == 'সম্পন্ন').length;
+    final statusCounts = <String, int>{};
+    int ongoingCount = 0;
+    for (final item in apps) {
+      final status = item.application.status;
+      statusCounts[status] = (statusCounts[status] ?? 0) + 1;
+      if (status != 'সম্পন্ন' && status != 'নামঞ্জুর' && status != 'বাতিল') {
+        ongoingCount++;
+      }
+    }
 
-    final recentApplications =
-        apps.take(6).map((a) => a.toDemoApplication()).toList();
+    final statusItems = <_DashboardStatusItem>[
+      _DashboardStatusItem(
+        label: 'চলমান',
+        count: ongoingCount,
+        color: AppColors.primary,
+        icon: Icons.autorenew_rounded,
+        filterKey: 'ongoing',
+      ),
+      _DashboardStatusItem(
+        label: 'আবেদন',
+        count: statusCounts['আবেদন'] ?? 0,
+        color: AppColors.statusNew,
+        icon: Icons.note_add_outlined,
+        filterKey: 'আবেদন',
+      ),
+      _DashboardStatusItem(
+        label: 'প্রস্তাব',
+        count: statusCounts['প্রস্তাব প্রেরণ'] ?? 0,
+        color: AppColors.statusSent,
+        icon: Icons.send_outlined,
+        filterKey: 'প্রস্তাব প্রেরণ',
+      ),
+      _DashboardStatusItem(
+        label: 'শুনানি',
+        count: statusCounts['শুনানি'] ?? 0,
+        color: AppColors.statusHearing,
+        icon: Icons.gavel_rounded,
+        filterKey: 'hearing',
+      ),
+      _DashboardStatusItem(
+        label: 'মঞ্জুর',
+        count: statusCounts['মঞ্জুর'] ?? 0,
+        color: AppColors.statusApproved,
+        icon: Icons.verified_outlined,
+        filterKey: 'মঞ্জুর',
+      ),
+      _DashboardStatusItem(
+        label: 'সম্পন্ন',
+        count: statusCounts['সম্পন্ন'] ?? 0,
+        color: AppColors.statusCompleted,
+        icon: Icons.task_alt_rounded,
+        filterKey: 'completed',
+      ),
+      _DashboardStatusItem(
+        label: 'নামঞ্জুর',
+        count: statusCounts['নামঞ্জুর'] ?? 0,
+        color: AppColors.statusRejected,
+        icon: Icons.cancel_outlined,
+        filterKey: 'নামঞ্জুর',
+      ),
+      _DashboardStatusItem(
+        label: 'অপেক্ষমাণ',
+        count: statusCounts['অপেক্ষমাণ'] ?? 0,
+        color: AppColors.statusWaiting,
+        icon: Icons.hourglass_empty_rounded,
+        filterKey: 'অপেক্ষমাণ',
+      ),
+    ];
 
     final isWide = context.isWide;
 
@@ -245,45 +306,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               const SizedBox(height: AppSpacing.base),
 
               // Operational Quick Actions Bar & Pipeline Status
-              if (isWide) ...[
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(
-                      flex: 5,
-                      child: _buildQuickActions(),
-                    ),
-                    const SizedBox(width: AppSpacing.base),
-                    Expanded(
-                      flex: 6,
-                      child: _buildApplicationStatusGrid(
-                        totalCount: totalCount,
-                        ongoingCount: ongoingCount,
-                        hearingCount: hearingCount,
-                        passedCount: passedCount,
-                        completedCount: completedCount,
-                      ),
-                    ),
-                  ],
-                ),
-              ] else ...[
-                _buildQuickActions(),
-                const SizedBox(height: AppSpacing.base),
-                _buildApplicationStatusGrid(
-                  totalCount: totalCount,
-                  ongoingCount: ongoingCount,
-                  hearingCount: hearingCount,
-                  passedCount: passedCount,
-                  completedCount: completedCount,
-                ),
-              ],
-
-              const SizedBox(height: AppSpacing.xl),
-
-              // Recent Applications Section (Zero Money displayed)
-              _buildRecentApplicationsSection(
-                recentApplications: recentApplications,
+              _buildQuickActions(),
+              const SizedBox(height: AppSpacing.base),
+              _buildApplicationStatusGrid(
                 totalCount: totalCount,
+                items: statusItems,
                 isWide: isWide,
               ),
             ],
@@ -417,14 +444,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 icon: Icons.task_alt,
                 label: 'সম্পন্ন',
                 color: const Color(0xFF16A34A),
-                onTap: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (ctx) =>
-                          const ApplicationListScreen(initialStatusFilter: 'সম্পন্ন'),
-                    ),
-                  );
-                },
+                onTap: () => _openFilteredApplications('completed'),
               ),
             ],
           ),
@@ -471,11 +491,18 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
   Widget _buildApplicationStatusGrid({
     required int totalCount,
-    required int ongoingCount,
-    required int hearingCount,
-    required int passedCount,
-    required int completedCount,
+    required List<_DashboardStatusItem> items,
+    required bool isWide,
   }) {
+    const columns = 4;
+    final rows = <List<_DashboardStatusItem>>[];
+    for (var i = 0; i < items.length; i += columns) {
+      rows.add(items.sublist(
+        i,
+        i + columns > items.length ? items.length : i + columns,
+      ));
+    }
+
     return Container(
       padding: const EdgeInsets.all(AppSpacing.base),
       decoration: BoxDecoration(
@@ -496,109 +523,127 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                'ফাইলের বর্তমান অবস্থা',
-                style: AppTypography.headingSmall
-                    .copyWith(fontSize: 14.5, fontWeight: FontWeight.w700),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(
-                  color: AppColors.primarySurface,
-                  borderRadius: BorderRadius.circular(AppSpacing.radiusXs),
-                ),
+              Expanded(
                 child: Text(
-                  'মোট ${BengaliDigits.toBengali(totalCount)} টি ফাইল',
-                  style: AppTypography.bodySmall.copyWith(
-                    color: AppColors.primary,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 11.5,
+                  'ফাইলের বর্তমান অবস্থা',
+                  style: AppTypography.headingSmall
+                      .copyWith(fontSize: 14.5, fontWeight: FontWeight.w700),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              const SizedBox(width: AppSpacing.sm),
+              InkWell(
+                onTap: () => _openFilteredApplications('all'),
+                borderRadius: BorderRadius.circular(AppSpacing.radiusXs),
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: AppColors.primarySurface,
+                    borderRadius: BorderRadius.circular(AppSpacing.radiusXs),
+                  ),
+                  child: Text(
+                    'মোট ${BengaliDigits.toBengali(totalCount)} টি ফাইল',
+                    style: AppTypography.bodySmall.copyWith(
+                      color: AppColors.primary,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 11.5,
+                    ),
                   ),
                 ),
               ),
             ],
           ),
           const SizedBox(height: AppSpacing.md),
-          Row(
-            children: [
-              _buildPipelineStatusItem(
-                label: 'চলমান',
-                count: ongoingCount,
-                color: AppColors.primary,
-                status: null,
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              _buildPipelineStatusItem(
-                label: 'শুনানি',
-                count: hearingCount,
-                color: const Color(0xFF8B5CF6),
-                status: 'শুনানি',
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              _buildPipelineStatusItem(
-                label: 'অনুমোদিত',
-                count: passedCount,
-                color: AppColors.emerald,
-                status: 'মঞ্জুর',
-              ),
-              const SizedBox(width: AppSpacing.sm),
-              _buildPipelineStatusItem(
-                label: 'সম্পন্ন',
-                count: completedCount,
-                color: const Color(0xFF16A34A),
-                status: 'সম্পন্ন',
-              ),
-            ],
-          ),
+          for (var rowIdx = 0; rowIdx < rows.length; rowIdx++) ...[
+            if (rowIdx > 0)
+              SizedBox(height: isWide ? AppSpacing.md : AppSpacing.sm),
+            Row(
+              children: [
+                for (var colIdx = 0; colIdx < rows[rowIdx].length; colIdx++) ...[
+                  if (colIdx > 0)
+                    SizedBox(width: isWide ? AppSpacing.md : AppSpacing.sm),
+                  _buildPipelineStatusItem(
+                    item: rows[rowIdx][colIdx],
+                    isWide: isWide,
+                  ),
+                ],
+              ],
+            ),
+          ],
         ],
       ),
     );
   }
 
   Widget _buildPipelineStatusItem({
-    required String label,
-    required int count,
-    required Color color,
-    required String? status,
+    required _DashboardStatusItem item,
+    required bool isWide,
   }) {
+    final isEmpty = item.count == 0;
+    final cardBg = isEmpty
+        ? AppColors.slate50
+        : item.color.withValues(alpha: 0.08);
+    final cardBorder = isEmpty
+        ? AppColors.border
+        : item.color.withValues(alpha: 0.24);
+    final countColor = isEmpty ? AppColors.slate400 : item.color;
+    final labelColor = isEmpty ? AppColors.slate500 : AppColors.textSecondary;
+
     return Expanded(
       child: InkWell(
-        onTap: () {
-          Navigator.of(context).push(
-            MaterialPageRoute(
-              builder: (ctx) =>
-                  ApplicationListScreen(initialStatusFilter: status),
-            ),
-          );
-        },
+        onTap: () => _openFilteredApplications(item.filterKey),
         borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
         child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 12),
+          padding: EdgeInsets.symmetric(
+            vertical: isWide ? 14 : 11,
+            horizontal: isWide ? 10 : 4,
+          ),
           decoration: BoxDecoration(
-            color: color.withValues(alpha: 0.08),
+            color: cardBg,
             borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-            border: Border.all(color: color.withValues(alpha: 0.2)),
+            border: Border.all(color: cardBorder),
           ),
           child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                BengaliDigits.toBengali(count),
-                style: AppTypography.headingMedium.copyWith(
-                  color: color,
-                  fontWeight: FontWeight.w800,
-                  fontSize: 18,
+              Container(
+                padding: EdgeInsets.all(isWide ? 7 : 5),
+                decoration: BoxDecoration(
+                  color: isEmpty
+                      ? AppColors.slate200.withValues(alpha: 0.65)
+                      : item.color.withValues(alpha: 0.14),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  item.icon,
+                  size: isWide ? 17 : 14,
+                  color: isEmpty ? AppColors.slate400 : item.color,
                 ),
               ),
-              const SizedBox(height: 2),
+              SizedBox(height: isWide ? 8 : 6),
               Text(
-                label,
-                style: AppTypography.bodySmall.copyWith(
-                  fontSize: 10.5,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.textSecondary,
+                BengaliDigits.toBengali(item.count),
+                style: AppTypography.headingMedium.copyWith(
+                  color: countColor,
+                  fontWeight: FontWeight.w800,
+                  fontSize: isWide ? 21 : 17,
+                  height: 1.1,
                 ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+              ),
+              const SizedBox(height: 3),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  item.label,
+                  style: AppTypography.bodySmall.copyWith(
+                    fontSize: isWide ? 12.5 : 11,
+                    fontWeight: FontWeight.w600,
+                    color: labelColor,
+                  ),
+                  maxLines: 1,
+                ),
               ),
             ],
           ),
@@ -606,122 +651,20 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       ),
     );
   }
+}
 
-  Widget _buildRecentApplicationsSection({
-    required List<DemoApplication> recentApplications,
-    required int totalCount,
-    required bool isWide,
-  }) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Row(
-              children: [
-                Container(
-                  width: 4,
-                  height: 18,
-                  decoration: BoxDecoration(
-                    color: AppColors.primary,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  'সাম্প্রতিক ফাইলের অগ্রগতি',
-                  style: AppTypography.headingSmall
-                      .copyWith(fontSize: 15.5, fontWeight: FontWeight.w700),
-                ),
-              ],
-            ),
-            InkWell(
-              onTap: () => widget.onNavigateTab?.call(1),
-              borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                child: Row(
-                  children: [
-                    Text(
-                      'সকল আবেদন (${BengaliDigits.toBengali(totalCount)})',
-                      style: AppTypography.labelMedium.copyWith(
-                        color: AppColors.primary,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                    const Icon(
-                      Icons.arrow_forward_ios,
-                      size: 11,
-                      color: AppColors.primary,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: AppSpacing.md),
-        if (recentApplications.isEmpty)
-          Container(
-            padding: const EdgeInsets.all(AppSpacing.xxl),
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
-              border: Border.all(color: AppColors.border),
-            ),
-            child: Column(
-              children: [
-                const Icon(Icons.folder_open_outlined,
-                    size: 48, color: AppColors.slate400),
-                const SizedBox(height: 12),
-                Text(
-                  'কোনো সাম্প্রতিক আবেদন পাওয়া যায়নি',
-                  style: AppTypography.bodyMedium
-                      .copyWith(color: AppColors.slate500),
-                ),
-              ],
-            ),
-          )
-        else if (!isWide)
-          // মোবাইল ১-কলাম লিস্ট
-          ...recentApplications.map((app) => Padding(
-                padding: const EdgeInsets.only(bottom: AppSpacing.base),
-                child: ApplicationCard(
-                  application: app,
-                  showFinancials: false,
-                  onRefresh: () {
-                    ref.invalidate(applicationsWithFinancialsStreamProvider);
-                  },
-                ),
-              ))
-        else
-          // ডেস্কটপ/ট্যাবলেট ২-কলাম রেসপনসিভ গ্রিড
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final cardWidth = (constraints.maxWidth - AppSpacing.base) / 2;
-              return Wrap(
-                spacing: AppSpacing.base,
-                runSpacing: AppSpacing.base,
-                children: recentApplications.map((app) {
-                  return SizedBox(
-                    width: cardWidth,
-                    child: ApplicationCard(
-                      application: app,
-                      showFinancials: false,
-                      onRefresh: () {
-                        ref.invalidate(
-                            applicationsWithFinancialsStreamProvider);
-                      },
-                    ),
-                  );
-                }).toList(),
-              );
-            },
-          ),
-      ],
-    );
-  }
+class _DashboardStatusItem {
+  final String label;
+  final int count;
+  final Color color;
+  final IconData icon;
+  final String filterKey;
+
+  const _DashboardStatusItem({
+    required this.label,
+    required this.count,
+    required this.color,
+    required this.icon,
+    required this.filterKey,
+  });
 }

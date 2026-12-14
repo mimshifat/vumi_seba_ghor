@@ -44,42 +44,25 @@ class _ApplicationListScreenState extends ConsumerState<ApplicationListScreen> {
   ];
 
   final _searchController = TextEditingController();
-  late FilterCriteria _criteria;
+  final Map<String, GlobalKey> _quickPillKeys = {};
 
   @override
   void initState() {
     super.initState();
-    final quickKey = widget.initialStatusFilter != null
-        ? _statusToQuickKey(widget.initialStatusFilter!)
-        : null;
-    final isCustomStatus = quickKey != null &&
-        quickKey != 'all' &&
-        quickKey != 'ongoing' &&
-        quickKey != 'hearing' &&
-        quickKey != 'has_due' &&
-        quickKey != 'completed';
-
     if (widget.initialStatusFilter != null) {
-      _criteria = FilterCriteria(
-        selectedStatus: isCustomStatus ? widget.initialStatusFilter : null,
-      );
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        final notifier = ref.read(applicationFilterProvider.notifier);
-        notifier.setQuickFilterKey(quickKey);
-        notifier.setSelectedStatus(
-          isCustomStatus ? widget.initialStatusFilter : null,
+        if (!mounted) return;
+        ref
+            .read(applicationFilterProvider.notifier)
+            .applyDashboardStatusFilter(widget.initialStatusFilter);
+        _scrollActivePillIntoView(
+          ref.read(applicationFilterProvider).quickFilterKey,
         );
       });
     } else {
       final existing = ref.read(applicationFilterProvider);
       _searchController.text = existing.searchQuery;
-      _criteria = FilterCriteria(
-        selectedStatus: existing.selectedStatus,
-        selectedWorkType: existing.selectedWorkType,
-        selectedOffice: existing.selectedOffice,
-        dueStatus: existing.dueStatus,
-        sortBy: existing.sortBy,
-      );
+      _scrollActivePillIntoView(existing.quickFilterKey);
     }
   }
 
@@ -87,6 +70,45 @@ class _ApplicationListScreenState extends ConsumerState<ApplicationListScreen> {
   void dispose() {
     _searchController.dispose();
     super.dispose();
+  }
+
+  GlobalKey _keyForPill(String key) {
+    return _quickPillKeys.putIfAbsent(key, GlobalKey.new);
+  }
+
+  void _scrollActivePillIntoView(String? key) {
+    if (key == null || key == 'all') return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final pillContext = _quickPillKeys[key]?.currentContext;
+      if (pillContext != null) {
+        Scrollable.ensureVisible(
+          pillContext,
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOut,
+          alignment: 0.3,
+        );
+      }
+    });
+  }
+
+  FilterCriteria _criteriaFromFilterState(ApplicationFilterState filterState) {
+    return FilterCriteria(
+      selectedStatus: filterState.selectedStatus,
+      selectedWorkType: filterState.selectedWorkType,
+      selectedOffice: filterState.selectedOffice,
+      dueStatus: filterState.dueStatus,
+      sortBy: filterState.sortBy,
+    );
+  }
+
+  String _statusDisplayName(ApplicationFilterState filterState) {
+    final key = filterState.quickFilterKey;
+    if (key == 'ongoing') return 'চলমান';
+    if (key == 'hearing') return 'শুনানি';
+    if (key == 'completed') return 'সম্পন্ন';
+    if (key == 'has_due') return 'বকেয়া আছে';
+    return filterState.selectedStatus ?? key ?? '';
   }
 
   String _statusToQuickKey(String status) {
@@ -133,16 +155,17 @@ class _ApplicationListScreenState extends ConsumerState<ApplicationListScreen> {
         DemoStore.offices.map((o) => o.name).toList();
 
     final filterState = ref.read(applicationFilterProvider);
+    final criteria = _criteriaFromFilterState(filterState);
     final sheetInitialCriteria = FilterCriteria(
-      selectedStatus: _criteria.selectedStatus ??
+      selectedStatus: criteria.selectedStatus ??
           _quickKeyToStatus(filterState.quickFilterKey),
-      selectedWorkType: _criteria.selectedWorkType,
-      selectedOffice: _criteria.selectedOffice,
-      dueStatus: (_criteria.dueStatus == 'all' &&
+      selectedWorkType: criteria.selectedWorkType,
+      selectedOffice: criteria.selectedOffice,
+      dueStatus: (criteria.dueStatus == 'all' &&
               filterState.quickFilterKey == 'has_due')
           ? 'has_due'
-          : _criteria.dueStatus,
-      sortBy: _criteria.sortBy,
+          : criteria.dueStatus,
+      sortBy: criteria.sortBy,
     );
 
     FilterBottomSheet.show(
@@ -152,9 +175,6 @@ class _ApplicationListScreenState extends ConsumerState<ApplicationListScreen> {
       availableWorkTypes: workTypes,
       availableOffices: offices,
       onApply: (updated) {
-        setState(() {
-          _criteria = updated;
-        });
         final notifier = ref.read(applicationFilterProvider.notifier);
         notifier.setCriteria(updated);
         if (updated.selectedStatus != null) {
@@ -177,10 +197,20 @@ class _ApplicationListScreenState extends ConsumerState<ApplicationListScreen> {
 
   @override
   Widget build(BuildContext context) {
+    ref.listen<ApplicationFilterState>(applicationFilterProvider, (prev, next) {
+      if (_searchController.text != next.searchQuery) {
+        _searchController.text = next.searchQuery;
+      }
+      if (prev?.quickFilterKey != next.quickFilterKey) {
+        _scrollActivePillIntoView(next.quickFilterKey);
+      }
+    });
+
     final allAppsAsync = ref.watch(applicationsWithFinancialsStreamProvider);
     final allApps = allAppsAsync.valueOrNull ?? const [];
     final filteredApps = ref.watch(filteredApplicationsProvider);
     final filterState = ref.watch(applicationFilterProvider);
+    final criteria = _criteriaFromFilterState(filterState);
 
     final statusCounts = <String, int>{};
     for (final app in allApps) {
@@ -296,7 +326,7 @@ class _ApplicationListScreenState extends ConsumerState<ApplicationListScreen> {
                   AppSearchBar(
                     controller: _searchController,
                     hint: 'গ্রাহক নাম, মোবাইল, আবেদন বা কেস নং...',
-                    activeFilterCount: _criteria.activeCount,
+                    activeFilterCount: criteria.activeCount,
                     onChanged: (val) {
                       ref
                           .read(applicationFilterProvider.notifier)
@@ -378,7 +408,7 @@ class _ApplicationListScreenState extends ConsumerState<ApplicationListScreen> {
             ),
 
             // Active criteria indicator bar (when advanced filter used)
-            if (_criteria.activeCount > 0)
+            if (criteria.activeCount > 0)
               Container(
                 padding: EdgeInsets.symmetric(
                     horizontal:
@@ -394,11 +424,10 @@ class _ApplicationListScreenState extends ConsumerState<ApplicationListScreen> {
                         scrollDirection: Axis.horizontal,
                         child: Row(
                           children: [
-                            if (_criteria.selectedStatus != null)
+                            if (criteria.selectedStatus != null)
                               _buildActivePill(
-                                  'অবস্থা: ${_criteria.selectedStatus}', () {
-                                final removed = _criteria.selectedStatus;
-                                setState(() => _criteria.selectedStatus = null);
+                                  'অবস্থা: ${criteria.selectedStatus}', () {
+                                final removed = criteria.selectedStatus;
                                 final notifier = ref
                                     .read(applicationFilterProvider.notifier);
                                 notifier.setSelectedStatus(null);
@@ -408,33 +437,28 @@ class _ApplicationListScreenState extends ConsumerState<ApplicationListScreen> {
                                   notifier.setQuickFilterKey('all');
                                 }
                               }),
-                            if (_criteria.selectedWorkType != null)
+                            if (criteria.selectedWorkType != null)
                               _buildActivePill(
-                                  'কাজের ধরন: ${_criteria.selectedWorkType}',
+                                  'কাজের ধরন: ${criteria.selectedWorkType}',
                                   () {
-                                setState(
-                                    () => _criteria.selectedWorkType = null);
                                 ref
                                     .read(applicationFilterProvider.notifier)
                                     .setSelectedWorkType(null);
                               }),
-                            if (_criteria.selectedOffice != null)
+                            if (criteria.selectedOffice != null)
                               _buildActivePill(
-                                  'অফিস: ${_criteria.selectedOffice}', () {
-                                setState(
-                                    () => _criteria.selectedOffice = null);
+                                  'অফিস: ${criteria.selectedOffice}', () {
                                 ref
                                     .read(applicationFilterProvider.notifier)
                                     .setSelectedOffice(null);
                               }),
-                            if (_criteria.dueStatus != null &&
-                                _criteria.dueStatus != 'all')
+                            if (criteria.dueStatus != null &&
+                                criteria.dueStatus != 'all')
                               _buildActivePill(
-                                _criteria.dueStatus == 'has_due'
+                                criteria.dueStatus == 'has_due'
                                     ? 'বকেয়া আছে'
                                     : 'পরিশোধিত',
                                 () {
-                                  setState(() => _criteria.dueStatus = 'all');
                                   final notifier = ref
                                       .read(applicationFilterProvider.notifier);
                                   notifier.setDueStatus('all');
@@ -443,11 +467,10 @@ class _ApplicationListScreenState extends ConsumerState<ApplicationListScreen> {
                                   }
                                 },
                               ),
-                            if (_criteria.sortBy != 'newest')
+                            if (criteria.sortBy != 'newest')
                               _buildActivePill(
-                                'বাছাই: ${_getSortLabel(_criteria.sortBy)}',
+                                'বাছাই: ${_getSortLabel(criteria.sortBy)}',
                                 () {
-                                  setState(() => _criteria.sortBy = 'newest');
                                   ref
                                       .read(applicationFilterProvider.notifier)
                                       .setSortBy('newest');
@@ -459,10 +482,7 @@ class _ApplicationListScreenState extends ConsumerState<ApplicationListScreen> {
                     ),
                     InkWell(
                       onTap: () {
-                        setState(() {
-                          _searchController.clear();
-                          _criteria.clear();
-                        });
+                        _searchController.clear();
                         ref
                             .read(applicationFilterProvider.notifier)
                             .clearFilters();
@@ -557,7 +577,7 @@ class _ApplicationListScreenState extends ConsumerState<ApplicationListScreen> {
                             size: 14, color: AppColors.slate500),
                         const SizedBox(width: 4),
                         Text(
-                          _getSortLabel(_criteria.sortBy),
+                          _getSortLabel(criteria.sortBy),
                           style: AppTypography.bodySmall.copyWith(
                               color: AppColors.textSecondary, fontSize: 11),
                         ),
@@ -571,22 +591,7 @@ class _ApplicationListScreenState extends ConsumerState<ApplicationListScreen> {
             // Application Cards List (১ কলাম বা ২ কলাম গ্রিড)
             Expanded(
               child: filteredApps.isEmpty
-                  ? EmptyState(
-                      icon: Icons.search_off,
-                      title: 'কোনো আবেদন পাওয়া যায়নি',
-                      message:
-                          'অনুসন্ধানের শব্দ পরিবর্তন করুন অথবা ফিল্টার রিসেট করুন।',
-                      actionText: 'সব ফিল্টার মুছুন',
-                      onAction: () {
-                        setState(() {
-                          _searchController.clear();
-                          _criteria.clear();
-                        });
-                        ref
-                            .read(applicationFilterProvider.notifier)
-                            .clearFilters();
-                      },
-                    )
+                  ? _buildEmptyState(allApps.isEmpty, filterState)
                   : context.isWide
                       ? ListView.separated(
                           padding: const EdgeInsets.fromLTRB(
@@ -676,6 +681,62 @@ class _ApplicationListScreenState extends ConsumerState<ApplicationListScreen> {
     }).toList();
   }
 
+  Widget _buildEmptyState(
+    bool hasNoApplicationsAtAll,
+    ApplicationFilterState filterState,
+  ) {
+    if (hasNoApplicationsAtAll && !filterState.hasActiveFilters) {
+      return EmptyState(
+        icon: Icons.folder_open_outlined,
+        title: 'এখনো কোনো আবেদন নেই',
+        message: 'নতুন আবেদন যোগ করলে এখানে তালিকা দেখতে পাবেন।',
+        actionText: 'নতুন আবেদন',
+        onAction: () {
+          Navigator.of(context).push(
+            MaterialPageRoute(
+              builder: (ctx) => const ApplicationCreateScreen(),
+            ),
+          );
+        },
+      );
+    }
+
+    final isPureStatusFilter = filterState.searchQuery.isEmpty &&
+        filterState.selectedWorkType == null &&
+        filterState.selectedOffice == null &&
+        filterState.selectedMouza == null &&
+        filterState.dueStatus == 'all' &&
+        ((filterState.quickFilterKey != null &&
+                filterState.quickFilterKey != 'all') ||
+            filterState.selectedStatus != null);
+
+    if (isPureStatusFilter) {
+      final statusLabel = _statusDisplayName(filterState);
+      return EmptyState(
+        icon: Icons.inbox_outlined,
+        title: '"$statusLabel" পর্যায়ে কোনো ফাইল নেই',
+        message:
+            'বর্তমানে এই অবস্থায় কোনো আবেদন পাওয়া যায়নি। সব ফাইল দেখতে নিচের বাটনে চাপ দিন।',
+        actionText: 'সব আবেদন দেখুন',
+        onAction: () {
+          _searchController.clear();
+          ref.read(applicationFilterProvider.notifier).clearFilters();
+        },
+      );
+    }
+
+    return EmptyState(
+      icon: Icons.search_off,
+      title: 'কোনো আবেদন পাওয়া যায়নি',
+      message: 'অনুসন্ধানের শব্দ পরিবর্তন করুন অথবা ফিল্টার রিসেট করুন।',
+      actionText: 'সব ফিল্টার মুছুন',
+      onAction: () {
+        _searchController.clear();
+        ref.read(applicationFilterProvider.notifier).clearFilters();
+      },
+    );
+  }
+
   Widget _buildQuickFilterPill({
     required String key,
     required String label,
@@ -686,6 +747,7 @@ class _ApplicationListScreenState extends ConsumerState<ApplicationListScreen> {
     final selectedTextColor =
         Color.lerp(color, Colors.black, 0.22) ?? color;
     return Padding(
+      key: _keyForPill(key),
       padding: const EdgeInsets.only(right: 6),
       child: FilterChip(
         label: Text(label),
@@ -719,9 +781,6 @@ class _ApplicationListScreenState extends ConsumerState<ApplicationListScreen> {
               key != 'completed';
           final nextSelectedStatus =
               (!isSelected && isCustomStatusPill) ? key : null;
-          setState(() {
-            _criteria.selectedStatus = nextSelectedStatus;
-          });
           notifier.setSelectedStatus(nextSelectedStatus);
         },
       ),

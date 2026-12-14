@@ -138,6 +138,25 @@ class ApplicationFilterNotifier extends StateNotifier<ApplicationFilterState> {
     );
   }
 
+  /// ড্যাশবোর্ডের স্ট্যাটাস কার্ড থেকে সরাসরি ফিল্টার প্রয়োগ (পুরাতন ফিল্টার রিসেটসহ)
+  void applyDashboardStatusFilter(String? filterKey) {
+    if (filterKey == null || filterKey == 'all') {
+      state = const ApplicationFilterState();
+      return;
+    }
+    final normalizedKey = filterKey == 'শুনানি'
+        ? 'hearing'
+        : (filterKey == 'সম্পন্ন' ? 'completed' : filterKey);
+    final isPresetQuickKey = normalizedKey == 'ongoing' ||
+        normalizedKey == 'hearing' ||
+        normalizedKey == 'completed' ||
+        normalizedKey == 'has_due';
+    state = ApplicationFilterState(
+      quickFilterKey: normalizedKey,
+      selectedStatus: isPresetQuickKey ? null : normalizedKey,
+    );
+  }
+
   void clearFilters() {
     state = const ApplicationFilterState();
   }
