@@ -76,6 +76,9 @@ class Applications extends Table {
   /// ভূমি পোর্টাল (LSG) লগইন পাসওয়ার্ড।
   TextColumn get portalPassword => text().nullable()();
 
+  /// আবেদনকারীর প্রোফাইল ছবি (বাইনারি ইমেজ ডেটা — টেলিগ্রাম হালকা ব্যাকআপে বাদ পড়ে)।
+  BlobColumn get applicantPhoto => blob().nullable()();
+
   TextColumn get notes => text().nullable()();
 
   /// Unix epoch milliseconds।

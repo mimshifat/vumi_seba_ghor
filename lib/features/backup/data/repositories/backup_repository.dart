@@ -394,7 +394,7 @@ class BackupRepository {
     }
   }
 
-  /// সাময়িক ব্যাকআপ ডাটাবেজ থেকে ভারী পিডিএফ ও ইমেজ বাইনারি ব্লব (আবেদন ডকুমেন্ট ও টাস্ক ছবি) বাদ দিয়ে VACUUM করে ফাইলের সাইজ ন্যূনতম করে।
+  /// সাময়িক ব্যাকআপ ডাটাবেজ থেকে ভারী পিডিএফ ও ইমেজ বাইনারি ব্লব (আবেদন ডকুমেন্ট, টাস্ক ছবি ও আবেদনকারীর প্রোফাইল ছবি) বাদ দিয়ে VACUUM করে ফাইলের সাইজ ন্যূনতম করে।
   static void stripDocumentsAndCompact(File dbFile) {
     CommonDatabase? tempDb;
     try {
@@ -415,6 +415,20 @@ class BackupRepository {
         tempDb.execute(
           "UPDATE task_attachments SET file_data = zeroblob(0);",
         );
+      }
+
+      final appTables = tempDb.select(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name='applications';",
+      );
+      if (appTables.isNotEmpty) {
+        final appCols = tempDb.select("PRAGMA table_info('applications');");
+        final hasApplicantPhoto =
+            appCols.any((r) => r['name'] == 'applicant_photo');
+        if (hasApplicantPhoto) {
+          tempDb.execute(
+            "UPDATE applications SET applicant_photo = NULL;",
+          );
+        }
       }
 
       tempDb.execute('VACUUM;');

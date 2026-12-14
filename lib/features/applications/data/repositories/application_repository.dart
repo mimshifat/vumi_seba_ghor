@@ -581,6 +581,22 @@ class ApplicationRepository {
     }
   }
 
+  /// আবেদনকারীর প্রোফাইল ছবি যুক্ত, আপডেট বা মুছে ফেলা (`photo == null` হলে মুছে যায়)
+  Future<void> updateApplicantPhoto({
+    required String applicationId,
+    required Uint8List? photo,
+  }) async {
+    try {
+      final existing = await _db.applicationDao.getApplicationById(applicationId);
+      if (existing == null) {
+        throw AppFailure.custom('আবেদনটি খুঁজে পাওয়া যায়নি।');
+      }
+      await _db.applicationDao.updateApplicantPhoto(applicationId, photo);
+    } catch (e, s) {
+      throw AppFailure.fromException(e, s);
+    }
+  }
+
   /// আবেদন সফট ডিলিট (ক্যাশবই অডিট ট্রেইল ও রিলেশনশিপ অক্ষত রেখে)
   Future<void> deleteApplication(String id) async {
     try {

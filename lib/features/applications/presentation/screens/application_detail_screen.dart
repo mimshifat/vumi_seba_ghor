@@ -9,6 +9,7 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/constants/app_typography.dart';
 import '../../../../core/demo/demo_data.dart';
+import '../../../../core/errors/app_failure.dart';
 import '../../../../core/utils/app_launcher.dart';
 import '../../../../core/utils/bengali_digits.dart';
 import '../../../../core/utils/case_number_formatter.dart';
@@ -31,8 +32,13 @@ import 'land_portal_webview_screen.dart';
 
 class ApplicationDetailScreen extends ConsumerStatefulWidget {
   final DemoApplication application;
+  final AttachmentPickerDelegate? photoPickerDelegate;
 
-  const ApplicationDetailScreen({super.key, required this.application});
+  const ApplicationDetailScreen({
+    super.key,
+    required this.application,
+    this.photoPickerDelegate,
+  });
 
   @override
   ConsumerState<ApplicationDetailScreen> createState() =>
@@ -47,6 +53,8 @@ class _ApplicationDetailScreenState
   bool _showPortalPassword = false;
   bool _isOpeningPortal = false;
   bool _isUploadingDocument = false;
+  bool _isPickerOpen = false;
+  bool _isUpdatingPhoto = false;
 
   @override
   void initState() {
@@ -1203,6 +1211,10 @@ class _ApplicationDetailScreenState
           title: 'মূল বিবরণ',
           icon: Icons.person_outline_rounded,
           children: [
+            _buildApplicantProfilePhotoSection(),
+            const SizedBox(height: AppSpacing.xs),
+            const Divider(height: 1, color: AppColors.slate100),
+            const SizedBox(height: AppSpacing.xs),
             _buildDetailRow('আবেদনকারী', _app.applicantName, isBold: true),
             _buildDetailRow(
               'মোবাইল নম্বর',
@@ -1342,6 +1354,513 @@ class _ApplicationDetailScreenState
           ),
         ],
       ],
+    );
+  }
+
+  Widget _buildApplicantProfilePhotoSection() {
+    final photo = _app.applicantPhoto;
+    final hasPhoto = photo != null && photo.isNotEmpty;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Container(
+        padding: const EdgeInsets.all(AppSpacing.md),
+        decoration: BoxDecoration(
+          color: AppColors.slate50,
+          borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+          border: Border.all(color: AppColors.slate200),
+        ),
+        child: Row(
+          children: [
+            GestureDetector(
+              key: const Key('applicant_profile_photo_avatar'),
+              onTap: _isUpdatingPhoto
+                  ? null
+                  : (hasPhoto
+                      ? _showProfilePhotoPreview
+                      : _pickAndUpdateProfilePhoto),
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Container(
+                    width: 72,
+                    height: 72,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: AppColors.primarySurface,
+                      border: Border.all(
+                        color: hasPhoto
+                            ? AppColors.primaryLight
+                            : AppColors.slate200,
+                        width: 2,
+                      ),
+                      boxShadow: const [
+                        BoxShadow(
+                          color: Color.fromRGBO(15, 23, 42, 0.06),
+                          blurRadius: 6,
+                          offset: Offset(0, 2),
+                        ),
+                      ],
+                    ),
+                    child: _isUpdatingPhoto
+                        ? const Center(
+                            child: SizedBox(
+                              width: 24,
+                              height: 24,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2.2,
+                                color: AppColors.primary,
+                              ),
+                            ),
+                          )
+                        : hasPhoto
+                            ? ClipOval(
+                                child: Image.memory(
+                                  photo,
+                                  width: 72,
+                                  height: 72,
+                                  cacheWidth: 256,
+                                  fit: BoxFit.cover,
+                                  errorBuilder: (_, __, ___) => const Center(
+                                    child: Icon(
+                                      Icons.person_rounded,
+                                      size: 36,
+                                      color: AppColors.primary,
+                                    ),
+                                  ),
+                                ),
+                              )
+                            : const Center(
+                                child: Icon(
+                                  Icons.person_rounded,
+                                  size: 36,
+                                  color: AppColors.primary,
+                                ),
+                              ),
+                  ),
+                  Positioned(
+                    bottom: 0,
+                    right: 0,
+                    child: GestureDetector(
+                      key: const Key('applicant_profile_photo_camera_badge'),
+                      onTap: _isUpdatingPhoto ? null : _pickAndUpdateProfilePhoto,
+                      child: Container(
+                        padding: const EdgeInsets.all(5),
+                        decoration: BoxDecoration(
+                          color: AppColors.primary,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: Colors.white, width: 2),
+                          boxShadow: const [
+                            BoxShadow(
+                              color: Color.fromRGBO(15, 23, 42, 0.15),
+                              blurRadius: 4,
+                            ),
+                          ],
+                        ),
+                        child: const Icon(
+                          Icons.camera_alt_rounded,
+                          size: 12,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: AppSpacing.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'আবেদনকারীর প্রোফাইল ছবি',
+                    style: AppTypography.titleMedium.copyWith(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.slate900,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    hasPhoto
+                        ? 'বড় করে দেখতে ছবিতে ট্যাপ করুন'
+                        : 'গ্যালারি বা ক্যামেরা থেকে ছবি যোগ করুন',
+                    style: AppTypography.bodySmall.copyWith(
+                      fontSize: 11.5,
+                      color: AppColors.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  if (hasPhoto)
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        OutlinedButton.icon(
+                          key: const Key('applicant_profile_photo_update_btn'),
+                          icon: const Icon(Icons.camera_alt_outlined, size: 14),
+                          label: const Text(
+                            'আপডেট',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 5,
+                            ),
+                            minimumSize: const Size(0, 32),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            foregroundColor: AppColors.primary,
+                            backgroundColor: Colors.white,
+                            side: const BorderSide(
+                              color: AppColors.primaryLight,
+                              width: 1.1,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius:
+                                  BorderRadius.circular(AppSpacing.radiusPill),
+                            ),
+                          ),
+                          onPressed: _isUpdatingPhoto
+                              ? null
+                              : _pickAndUpdateProfilePhoto,
+                        ),
+                        OutlinedButton.icon(
+                          key: const Key('applicant_profile_photo_delete_btn'),
+                          icon: const Icon(Icons.delete_outline_rounded, size: 14),
+                          label: const Text(
+                            'মুছুন',
+                            style: TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 5,
+                            ),
+                            minimumSize: const Size(0, 32),
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            foregroundColor: AppColors.rose,
+                            backgroundColor: Colors.white,
+                            side: const BorderSide(
+                              color: AppColors.roseLight,
+                              width: 1.1,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius:
+                                  BorderRadius.circular(AppSpacing.radiusPill),
+                            ),
+                          ),
+                          onPressed:
+                              _isUpdatingPhoto ? null : _deleteProfilePhoto,
+                        ),
+                      ],
+                    )
+                  else
+                    OutlinedButton.icon(
+                      key: const Key('applicant_profile_photo_add_btn'),
+                      icon: const Icon(Icons.add_a_photo_outlined, size: 14),
+                      label: const Text(
+                        'ছবি যোগ করুন',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 6,
+                        ),
+                        minimumSize: const Size(0, 32),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        foregroundColor: AppColors.primary,
+                        backgroundColor: AppColors.primarySurface,
+                        side: const BorderSide(
+                          color: AppColors.primaryLight,
+                          width: 1.1,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius:
+                              BorderRadius.circular(AppSpacing.radiusPill),
+                        ),
+                      ),
+                      onPressed:
+                          _isUpdatingPhoto ? null : _pickAndUpdateProfilePhoto,
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _pickAndUpdateProfilePhoto() async {
+    if (_isPickerOpen || _isUpdatingPhoto) return;
+    _isPickerOpen = true;
+    final hadPhoto =
+        _app.applicantPhoto != null && _app.applicantPhoto!.isNotEmpty;
+
+    try {
+      final picked = await AttachmentPickerSheet.pickImage(
+        context,
+        delegate: widget.photoPickerDelegate,
+        title: hadPhoto ? 'প্রোফাইল ছবি আপডেট করুন' : 'প্রোফাইল ছবি যোগ করুন',
+        subtitle: 'গ্যালারি থেকে বাছুন বা ক্যামেরা দিয়ে ছবি তুলুন',
+      );
+      if (picked == null || !mounted) return;
+
+      setState(() => _isUpdatingPhoto = true);
+
+      await ref
+          .read(applicationControllerProvider.notifier)
+          .updateApplicantPhoto(
+            applicationId: _app.id,
+            photo: picked.bytes,
+          );
+
+      if (!mounted) return;
+      final ctrlState = ref.read(applicationControllerProvider);
+      if (ctrlState.hasError) {
+        final err = ctrlState.error;
+        final msg = err is AppFailure
+            ? err.message
+            : 'প্রোফাইল ছবি সংরক্ষণ করা যায়নি।';
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(content: Text(msg), backgroundColor: AppColors.rose),
+        );
+        return;
+      }
+
+      setState(() {
+        _app = _app.copyWith(applicantPhoto: picked.bytes);
+      });
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(
+          content: Text(
+            hadPhoto
+                ? 'প্রোফাইল ছবি সফলভাবে আপডেট করা হয়েছে।'
+                : 'প্রোফাইল ছবি সফলভাবে যুক্ত করা হয়েছে।',
+          ),
+          backgroundColor: AppColors.emerald,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      final msg =
+          e is AppFailure ? e.message : 'প্রোফাইল ছবি সংরক্ষণ করা যায়নি।';
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(content: Text(msg), backgroundColor: AppColors.rose),
+      );
+    } finally {
+      _isPickerOpen = false;
+      if (mounted) {
+        setState(() => _isUpdatingPhoto = false);
+      } else {
+        _isUpdatingPhoto = false;
+      }
+    }
+  }
+
+  Future<void> _deleteProfilePhoto() async {
+    if (_isUpdatingPhoto) return;
+    final confirmed = await ConfirmDialog.show(
+      context,
+      title: 'প্রোফাইল ছবি মুছবেন?',
+      message:
+          'আবেদনকারীর প্রোফাইল ছবিটি মুছে ফেলা হবে। প্রয়োজনে পরে আবার যোগ করতে পারবেন।',
+      confirmText: 'হ্যাঁ, মুছুন',
+      isDestructive: true,
+      icon: Icons.delete_outline_rounded,
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() => _isUpdatingPhoto = true);
+    try {
+      await ref
+          .read(applicationControllerProvider.notifier)
+          .updateApplicantPhoto(
+            applicationId: _app.id,
+            photo: null,
+          );
+
+      if (!mounted) return;
+      final ctrlState = ref.read(applicationControllerProvider);
+      if (ctrlState.hasError) {
+        final err = ctrlState.error;
+        final msg =
+            err is AppFailure ? err.message : 'প্রোফাইল ছবি মুছে ফেলা যায়নি।';
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(content: Text(msg), backgroundColor: AppColors.rose),
+        );
+        return;
+      }
+
+      setState(() {
+        _app = _app.copyWith(clearApplicantPhoto: true);
+      });
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        const SnackBar(
+          content: Text('প্রোফাইল ছবি মুছে ফেলা হয়েছে।'),
+          backgroundColor: AppColors.emerald,
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      final msg =
+          e is AppFailure ? e.message : 'প্রোফাইল ছবি মুছে ফেলা যায়নি।';
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(content: Text(msg), backgroundColor: AppColors.rose),
+      );
+    } finally {
+      _isPickerOpen = false;
+      if (mounted) {
+        setState(() => _isUpdatingPhoto = false);
+      } else {
+        _isUpdatingPhoto = false;
+      }
+    }
+  }
+
+  Future<void> _showProfilePhotoPreview() async {
+    final photo = _app.applicantPhoto;
+    if (photo == null || photo.isEmpty) return;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => Dialog(
+        backgroundColor: AppColors.slate900,
+        insetPadding: const EdgeInsets.all(AppSpacing.base),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.base,
+                AppSpacing.sm,
+                AppSpacing.xs,
+                AppSpacing.sm,
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.account_circle_outlined,
+                      color: Colors.white, size: 20),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: Text(
+                      _app.applicantName,
+                      style: AppTypography.titleMedium.copyWith(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w600,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close, color: Colors.white70),
+                    onPressed: () => Navigator.of(ctx).pop(),
+                  ),
+                ],
+              ),
+            ),
+            Flexible(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  maxHeight: MediaQuery.of(ctx).size.height * 0.65,
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: AppSpacing.sm),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+                    child: InteractiveViewer(
+                      minScale: 0.8,
+                      maxScale: 4.0,
+                      child: Image.memory(
+                        photo,
+                        fit: BoxFit.contain,
+                        errorBuilder: (_, __, ___) => const Padding(
+                          padding: EdgeInsets.all(AppSpacing.xl),
+                          child: Icon(
+                            Icons.broken_image_outlined,
+                            color: Colors.white54,
+                            size: 48,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(AppSpacing.md),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      icon: const Icon(Icons.camera_alt_outlined, size: 16),
+                      label: const Text('আপডেট'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.white,
+                        side: const BorderSide(color: Colors.white38),
+                        minimumSize: const Size(0, 40),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius:
+                              BorderRadius.circular(AppSpacing.radiusPill),
+                        ),
+                      ),
+                      onPressed: () {
+                        Navigator.of(ctx).pop();
+                        _pickAndUpdateProfilePhoto();
+                      },
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      icon: const Icon(Icons.delete_outline_rounded, size: 16),
+                      label: const Text('মুছুন'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: const Color(0xFFFDA4AF),
+                        side: const BorderSide(color: Color(0xFFF43F5E)),
+                        minimumSize: const Size(0, 40),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius:
+                              BorderRadius.circular(AppSpacing.radiusPill),
+                        ),
+                      ),
+                      onPressed: () {
+                        Navigator.of(ctx).pop();
+                        _deleteProfilePhoto();
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 

@@ -179,7 +179,7 @@ class AppDatabase extends _$AppDatabase {
   }
 
   /// বর্তমান অ্যাপের ডেটাবেজ স্কিমা সংস্করণ
-  static const int currentSchemaVersion = 6;
+  static const int currentSchemaVersion = 7;
 
   @override
   int get schemaVersion => currentSchemaVersion;
@@ -236,6 +236,14 @@ class AppDatabase extends _$AppDatabase {
               'DROP VIEW IF EXISTS unified_transactions_view;',
             );
             await m.create(unifiedTransactionsView);
+          }
+          if (from < 7) {
+            final cols =
+                await customSelect("PRAGMA table_info('applications')").get();
+            final colNames = cols.map((r) => r.read<String>('name')).toSet();
+            if (!colNames.contains('applicant_photo')) {
+              await m.addColumn(applications, applications.applicantPhoto);
+            }
           }
         },
         beforeOpen: (details) async {

@@ -251,6 +251,7 @@ class DemoApplication {
   final Money expenseAmount;
   final String? portalPhone;
   final String? portalPassword;
+  final Uint8List? applicantPhoto;
   final String? notes;
   final List<DemoPayment> payments;
   final List<DemoExpense> expenses;
@@ -278,6 +279,7 @@ class DemoApplication {
     required this.expenseAmount,
     this.portalPhone,
     this.portalPassword,
+    this.applicantPhoto,
     this.notes,
     this.payments = const [],
     this.expenses = const [],
@@ -324,6 +326,8 @@ class DemoApplication {
     Money? expenseAmount,
     String? portalPhone,
     String? portalPassword,
+    Uint8List? applicantPhoto,
+    bool clearApplicantPhoto = false,
     String? notes,
     List<DemoPayment>? payments,
     List<DemoExpense>? expenses,
@@ -351,6 +355,8 @@ class DemoApplication {
       expenseAmount: expenseAmount ?? this.expenseAmount,
       portalPhone: portalPhone ?? this.portalPhone,
       portalPassword: portalPassword ?? this.portalPassword,
+      applicantPhoto:
+          clearApplicantPhoto ? null : (applicantPhoto ?? this.applicantPhoto),
       notes: notes ?? this.notes,
       payments: payments ?? this.payments,
       expenses: expenses ?? this.expenses,

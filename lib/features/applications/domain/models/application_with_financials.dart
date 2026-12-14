@@ -57,6 +57,7 @@ class ApplicationWithFinancials {
       expenseAmount: expense,
       portalPhone: application.portalPhone,
       portalPassword: application.portalPassword,
+      applicantPhoto: application.applicantPhoto,
       notes: application.notes,
       isMarkedAsPaid: application.isMarkedAsPaid == 1,
     );

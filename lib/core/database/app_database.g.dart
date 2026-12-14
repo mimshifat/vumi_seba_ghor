@@ -2108,6 +2108,18 @@ class $ApplicationsTable extends Applications
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _applicantPhotoMeta = const VerificationMeta(
+    'applicantPhoto',
+  );
+  @override
+  late final GeneratedColumn<Uint8List> applicantPhoto =
+      GeneratedColumn<Uint8List>(
+        'applicant_photo',
+        aliasedName,
+        true,
+        type: DriftSqlType.blob,
+        requiredDuringInsert: false,
+      );
   static const VerificationMeta _notesMeta = const VerificationMeta('notes');
   @override
   late final GeneratedColumn<String> notes = GeneratedColumn<String>(
@@ -2171,6 +2183,7 @@ class $ApplicationsTable extends Applications
     isMarkedAsPaid,
     portalPhone,
     portalPassword,
+    applicantPhoto,
     notes,
     createdAt,
     updatedAt,
@@ -2348,6 +2361,15 @@ class $ApplicationsTable extends Applications
         ),
       );
     }
+    if (data.containsKey('applicant_photo')) {
+      context.handle(
+        _applicantPhotoMeta,
+        applicantPhoto.isAcceptableOrUnknown(
+          data['applicant_photo']!,
+          _applicantPhotoMeta,
+        ),
+      );
+    }
     if (data.containsKey('notes')) {
       context.handle(
         _notesMeta,
@@ -2461,6 +2483,10 @@ class $ApplicationsTable extends Applications
         DriftSqlType.string,
         data['${effectivePrefix}portal_password'],
       ),
+      applicantPhoto: attachedDatabase.typeMapping.read(
+        DriftSqlType.blob,
+        data['${effectivePrefix}applicant_photo'],
+      ),
       notes: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}notes'],
@@ -2534,6 +2560,9 @@ class Application extends DataClass implements Insertable<Application> {
 
   /// ভূমি পোর্টাল (LSG) লগইন পাসওয়ার্ড।
   final String? portalPassword;
+
+  /// আবেদনকারীর প্রোফাইল ছবি (বাইনারি ইমেজ ডেটা — টেলিগ্রাম হালকা ব্যাকআপে বাদ পড়ে)।
+  final Uint8List? applicantPhoto;
   final String? notes;
 
   /// Unix epoch milliseconds।
@@ -2564,6 +2593,7 @@ class Application extends DataClass implements Insertable<Application> {
     required this.isMarkedAsPaid,
     this.portalPhone,
     this.portalPassword,
+    this.applicantPhoto,
     this.notes,
     required this.createdAt,
     required this.updatedAt,
@@ -2610,6 +2640,9 @@ class Application extends DataClass implements Insertable<Application> {
     }
     if (!nullToAbsent || portalPassword != null) {
       map['portal_password'] = Variable<String>(portalPassword);
+    }
+    if (!nullToAbsent || applicantPhoto != null) {
+      map['applicant_photo'] = Variable<Uint8List>(applicantPhoto);
     }
     if (!nullToAbsent || notes != null) {
       map['notes'] = Variable<String>(notes);
@@ -2663,6 +2696,9 @@ class Application extends DataClass implements Insertable<Application> {
       portalPassword: portalPassword == null && nullToAbsent
           ? const Value.absent()
           : Value(portalPassword),
+      applicantPhoto: applicantPhoto == null && nullToAbsent
+          ? const Value.absent()
+          : Value(applicantPhoto),
       notes: notes == null && nullToAbsent
           ? const Value.absent()
           : Value(notes),
@@ -2699,6 +2735,7 @@ class Application extends DataClass implements Insertable<Application> {
       isMarkedAsPaid: serializer.fromJson<int>(json['isMarkedAsPaid']),
       portalPhone: serializer.fromJson<String?>(json['portalPhone']),
       portalPassword: serializer.fromJson<String?>(json['portalPassword']),
+      applicantPhoto: serializer.fromJson<Uint8List?>(json['applicantPhoto']),
       notes: serializer.fromJson<String?>(json['notes']),
       createdAt: serializer.fromJson<int>(json['createdAt']),
       updatedAt: serializer.fromJson<int>(json['updatedAt']),
@@ -2728,6 +2765,7 @@ class Application extends DataClass implements Insertable<Application> {
       'isMarkedAsPaid': serializer.toJson<int>(isMarkedAsPaid),
       'portalPhone': serializer.toJson<String?>(portalPhone),
       'portalPassword': serializer.toJson<String?>(portalPassword),
+      'applicantPhoto': serializer.toJson<Uint8List?>(applicantPhoto),
       'notes': serializer.toJson<String?>(notes),
       'createdAt': serializer.toJson<int>(createdAt),
       'updatedAt': serializer.toJson<int>(updatedAt),
@@ -2755,6 +2793,7 @@ class Application extends DataClass implements Insertable<Application> {
     int? isMarkedAsPaid,
     Value<String?> portalPhone = const Value.absent(),
     Value<String?> portalPassword = const Value.absent(),
+    Value<Uint8List?> applicantPhoto = const Value.absent(),
     Value<String?> notes = const Value.absent(),
     int? createdAt,
     int? updatedAt,
@@ -2785,6 +2824,9 @@ class Application extends DataClass implements Insertable<Application> {
     portalPassword: portalPassword.present
         ? portalPassword.value
         : this.portalPassword,
+    applicantPhoto: applicantPhoto.present
+        ? applicantPhoto.value
+        : this.applicantPhoto,
     notes: notes.present ? notes.value : this.notes,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
@@ -2837,6 +2879,9 @@ class Application extends DataClass implements Insertable<Application> {
       portalPassword: data.portalPassword.present
           ? data.portalPassword.value
           : this.portalPassword,
+      applicantPhoto: data.applicantPhoto.present
+          ? data.applicantPhoto.value
+          : this.applicantPhoto,
       notes: data.notes.present ? data.notes.value : this.notes,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
@@ -2866,6 +2911,7 @@ class Application extends DataClass implements Insertable<Application> {
           ..write('isMarkedAsPaid: $isMarkedAsPaid, ')
           ..write('portalPhone: $portalPhone, ')
           ..write('portalPassword: $portalPassword, ')
+          ..write('applicantPhoto: $applicantPhoto, ')
           ..write('notes: $notes, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
@@ -2895,6 +2941,7 @@ class Application extends DataClass implements Insertable<Application> {
     isMarkedAsPaid,
     portalPhone,
     portalPassword,
+    $driftBlobEquality.hash(applicantPhoto),
     notes,
     createdAt,
     updatedAt,
@@ -2923,6 +2970,10 @@ class Application extends DataClass implements Insertable<Application> {
           other.isMarkedAsPaid == this.isMarkedAsPaid &&
           other.portalPhone == this.portalPhone &&
           other.portalPassword == this.portalPassword &&
+          $driftBlobEquality.equals(
+            other.applicantPhoto,
+            this.applicantPhoto,
+          ) &&
           other.notes == this.notes &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt &&
@@ -2949,6 +3000,7 @@ class ApplicationsCompanion extends UpdateCompanion<Application> {
   final Value<int> isMarkedAsPaid;
   final Value<String?> portalPhone;
   final Value<String?> portalPassword;
+  final Value<Uint8List?> applicantPhoto;
   final Value<String?> notes;
   final Value<int> createdAt;
   final Value<int> updatedAt;
@@ -2974,6 +3026,7 @@ class ApplicationsCompanion extends UpdateCompanion<Application> {
     this.isMarkedAsPaid = const Value.absent(),
     this.portalPhone = const Value.absent(),
     this.portalPassword = const Value.absent(),
+    this.applicantPhoto = const Value.absent(),
     this.notes = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
@@ -3000,6 +3053,7 @@ class ApplicationsCompanion extends UpdateCompanion<Application> {
     this.isMarkedAsPaid = const Value.absent(),
     this.portalPhone = const Value.absent(),
     this.portalPassword = const Value.absent(),
+    this.applicantPhoto = const Value.absent(),
     this.notes = const Value.absent(),
     required int createdAt,
     required int updatedAt,
@@ -3035,6 +3089,7 @@ class ApplicationsCompanion extends UpdateCompanion<Application> {
     Expression<int>? isMarkedAsPaid,
     Expression<String>? portalPhone,
     Expression<String>? portalPassword,
+    Expression<Uint8List>? applicantPhoto,
     Expression<String>? notes,
     Expression<int>? createdAt,
     Expression<int>? updatedAt,
@@ -3061,6 +3116,7 @@ class ApplicationsCompanion extends UpdateCompanion<Application> {
       if (isMarkedAsPaid != null) 'is_marked_as_paid': isMarkedAsPaid,
       if (portalPhone != null) 'portal_phone': portalPhone,
       if (portalPassword != null) 'portal_password': portalPassword,
+      if (applicantPhoto != null) 'applicant_photo': applicantPhoto,
       if (notes != null) 'notes': notes,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
@@ -3089,6 +3145,7 @@ class ApplicationsCompanion extends UpdateCompanion<Application> {
     Value<int>? isMarkedAsPaid,
     Value<String?>? portalPhone,
     Value<String?>? portalPassword,
+    Value<Uint8List?>? applicantPhoto,
     Value<String?>? notes,
     Value<int>? createdAt,
     Value<int>? updatedAt,
@@ -3115,6 +3172,7 @@ class ApplicationsCompanion extends UpdateCompanion<Application> {
       isMarkedAsPaid: isMarkedAsPaid ?? this.isMarkedAsPaid,
       portalPhone: portalPhone ?? this.portalPhone,
       portalPassword: portalPassword ?? this.portalPassword,
+      applicantPhoto: applicantPhoto ?? this.applicantPhoto,
       notes: notes ?? this.notes,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
@@ -3183,6 +3241,9 @@ class ApplicationsCompanion extends UpdateCompanion<Application> {
     if (portalPassword.present) {
       map['portal_password'] = Variable<String>(portalPassword.value);
     }
+    if (applicantPhoto.present) {
+      map['applicant_photo'] = Variable<Uint8List>(applicantPhoto.value);
+    }
     if (notes.present) {
       map['notes'] = Variable<String>(notes.value);
     }
@@ -3223,6 +3284,7 @@ class ApplicationsCompanion extends UpdateCompanion<Application> {
           ..write('isMarkedAsPaid: $isMarkedAsPaid, ')
           ..write('portalPhone: $portalPhone, ')
           ..write('portalPassword: $portalPassword, ')
+          ..write('applicantPhoto: $applicantPhoto, ')
           ..write('notes: $notes, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
@@ -12339,6 +12401,7 @@ typedef $$ApplicationsTableCreateCompanionBuilder =
       Value<int> isMarkedAsPaid,
       Value<String?> portalPhone,
       Value<String?> portalPassword,
+      Value<Uint8List?> applicantPhoto,
       Value<String?> notes,
       required int createdAt,
       required int updatedAt,
@@ -12366,6 +12429,7 @@ typedef $$ApplicationsTableUpdateCompanionBuilder =
       Value<int> isMarkedAsPaid,
       Value<String?> portalPhone,
       Value<String?> portalPassword,
+      Value<Uint8List?> applicantPhoto,
       Value<String?> notes,
       Value<int> createdAt,
       Value<int> updatedAt,
@@ -12634,6 +12698,11 @@ class $$ApplicationsTableFilterComposer
 
   ColumnFilters<String> get portalPassword => $composableBuilder(
     column: $table.portalPassword,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<Uint8List> get applicantPhoto => $composableBuilder(
+    column: $table.applicantPhoto,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -12967,6 +13036,11 @@ class $$ApplicationsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<Uint8List> get applicantPhoto => $composableBuilder(
+    column: $table.applicantPhoto,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get notes => $composableBuilder(
     column: $table.notes,
     builder: (column) => ColumnOrderings(column),
@@ -13133,6 +13207,11 @@ class $$ApplicationsTableAnnotationComposer
 
   GeneratedColumn<String> get portalPassword => $composableBuilder(
     column: $table.portalPassword,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<Uint8List> get applicantPhoto => $composableBuilder(
+    column: $table.applicantPhoto,
     builder: (column) => column,
   );
 
@@ -13427,6 +13506,7 @@ class $$ApplicationsTableTableManager
                 Value<int> isMarkedAsPaid = const Value.absent(),
                 Value<String?> portalPhone = const Value.absent(),
                 Value<String?> portalPassword = const Value.absent(),
+                Value<Uint8List?> applicantPhoto = const Value.absent(),
                 Value<String?> notes = const Value.absent(),
                 Value<int> createdAt = const Value.absent(),
                 Value<int> updatedAt = const Value.absent(),
@@ -13452,6 +13532,7 @@ class $$ApplicationsTableTableManager
                 isMarkedAsPaid: isMarkedAsPaid,
                 portalPhone: portalPhone,
                 portalPassword: portalPassword,
+                applicantPhoto: applicantPhoto,
                 notes: notes,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
@@ -13479,6 +13560,7 @@ class $$ApplicationsTableTableManager
                 Value<int> isMarkedAsPaid = const Value.absent(),
                 Value<String?> portalPhone = const Value.absent(),
                 Value<String?> portalPassword = const Value.absent(),
+                Value<Uint8List?> applicantPhoto = const Value.absent(),
                 Value<String?> notes = const Value.absent(),
                 required int createdAt,
                 required int updatedAt,
@@ -13504,6 +13586,7 @@ class $$ApplicationsTableTableManager
                 isMarkedAsPaid: isMarkedAsPaid,
                 portalPhone: portalPhone,
                 portalPassword: portalPassword,
+                applicantPhoto: applicantPhoto,
                 notes: notes,
                 createdAt: createdAt,
                 updatedAt: updatedAt,

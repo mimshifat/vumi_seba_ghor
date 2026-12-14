@@ -177,6 +177,7 @@ class ApplicationDao extends DatabaseAccessor<AppDatabase>
         a.is_marked_as_paid,
         a.portal_phone,
         a.portal_password,
+        a.applicant_photo,
         a.notes,
         a.created_at,
         a.updated_at,
@@ -275,9 +276,10 @@ $_applicationColumnsSql
       // ১. সংযুক্ত ভারী PDF ও ডকুমেন্ট বাইনারি পার্জ (Storage reclamation)
       await (delete(db.documents)..where((tbl) => tbl.applicationId.equals(id))).go();
 
-      // ২. আবেদন সফট ডিলিট চিহ্নিতকরণ
+      // ২. আবেদন সফট ডিলিট চিহ্নিতকরণ ও প্রোফাইল ছবি পার্জ
       return await (update(applications)..where((tbl) => tbl.id.equals(id))).write(
         ApplicationsCompanion(
+          applicantPhoto: const Value(null),
           deletedAt: Value(now),
           updatedAt: Value(now),
         ),
@@ -302,6 +304,17 @@ $_applicationColumnsSql
     return (update(applications)..where((tbl) => tbl.id.equals(id))).write(
       ApplicationsCompanion(
         isMarkedAsPaid: Value(paid ? 1 : 0),
+        updatedAt: Value(now),
+      ),
+    );
+  }
+
+  /// আবেদনকারীর প্রোফাইল ছবি আপডেট বা মুছে ফেলা (`photo == null` হলে মুছে যাবে)।
+  Future<int> updateApplicantPhoto(String id, Uint8List? photo) {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    return (update(applications)..where((tbl) => tbl.id.equals(id))).write(
+      ApplicationsCompanion(
+        applicantPhoto: Value(photo),
         updatedAt: Value(now),
       ),
     );

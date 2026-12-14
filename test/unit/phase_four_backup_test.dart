@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:drift/native.dart';
@@ -308,6 +309,144 @@ void main() {
       final validation = await repo.validateBackupFile(backupFile.path);
       expect(validation.isValid, isTrue);
       expect(validation.isLightweight, isTrue);
+    });
+
+    test('টেলিগ্রাম হালকা ব্যাকআপ (stripDocumentsAndCompact) আবেদনকারীর প্রোফাইল ছবি বাদ দেয় কিন্তু ম্যানুয়াল ব্যাকআপ/শেয়ার/কম্পিউটার সিঙ্কে অক্ষত থাকে', () async {
+      final apps = await db.select(db.applications).get();
+      final appId = apps.first.id;
+      final samplePhoto = [0x89, 0x50, 0x4E, 0x47, 1, 2, 3, 4, 5, 6];
+
+      await db.applicationDao.updateApplicantPhoto(
+        appId,
+        Uint8List.fromList(samplePhoto),
+      );
+
+      // ১. ম্যানুয়াল ব্যাকআপ / শেয়ার / কম্পিউটার সিঙ্কের জন্য exportBackup() ছবি সংরক্ষণ করে
+      final exportDir = Directory('${tempDir.path}/profile_photo_backup_test');
+      final fullBackupFile =
+          await repo.exportBackup(customDestinationDir: exportDir.path);
+
+      final fullSqlite = sqlite3.open(fullBackupFile.path, mode: OpenMode.readOnly);
+      final fullPhotoRow = fullSqlite
+          .select("SELECT applicant_photo FROM applications WHERE id = '$appId';")
+          .first;
+      expect(fullPhotoRow['applicant_photo'], equals(samplePhoto));
+      fullSqlite.close();
+
+      // ২. টেলিগ্রাম ব্যাকআপে stripDocumentsAndCompact() প্রোফাইল ছবি বাদ দেয়
+      final telegramCopy = File('${exportDir.path}/rojob_backup_light_test.db');
+      fullBackupFile.copySync(telegramCopy.path);
+      BackupRepository.stripDocumentsAndCompact(telegramCopy);
+
+      final tgSqlite = sqlite3.open(telegramCopy.path, mode: OpenMode.readOnly);
+      final tgPhotoRow = tgSqlite
+          .select("SELECT applicant_photo, applicant_name FROM applications WHERE id = '$appId';")
+          .first;
+      expect(tgPhotoRow['applicant_photo'], isNull);
+      expect(tgPhotoRow['applicant_name'], isNotNull);
+      tgSqlite.close();
+
+      // ৩. ম্যানুয়াল ব্যাকআপ থেকে রিস্টোর করলে প্রোফাইল ছবি অক্ষত ফিরে আসে
+      await db.applicationDao.updateApplicantPhoto(appId, null);
+      AppDatabase? reopenedDb;
+      await repo.restoreBackup(
+        fullBackupFile.path,
+        customLiveDbFile: liveDbFile,
+        databaseOpener: () => AppDatabase(NativeDatabase(liveDbFile)),
+        onDatabaseReopened: (newDb) => reopenedDb = newDb,
+      );
+      expect(reopenedDb, isNotNull);
+      final restoredApp =
+          await reopenedDb!.applicationDao.getApplicationById(appId);
+      expect(restoredApp?.applicantPhoto, equals(samplePhoto));
+      await reopenedDb!.close();
+    });
+
+    test('টেলিগ্রাম ব্যাকআপ ফাইল পুনরায় ইমপোর্ট/রিস্টোর করলে প্রোফাইল ছবি না থাকলেও কোনো এরর ছাড়াই সব তথ্য লোড হয় এবং নতুন ছবি যোগ করা যায়', () async {
+      final apps = await db.select(db.applications).get();
+      final appId = apps.first.id;
+      final samplePhoto = [0x89, 0x50, 0x4E, 0x47, 1, 2, 3, 4];
+      await db.applicationDao.updateApplicantPhoto(
+        appId,
+        Uint8List.fromList(samplePhoto),
+      );
+
+      // ১. টেলিগ্রাম হালকা ব্যাকআপ তৈরি (ছবি স্কিপড)
+      final exportDir = Directory('${tempDir.path}/tg_reimport_test');
+      final fullBackupFile =
+          await repo.exportBackup(customDestinationDir: exportDir.path);
+      final telegramBackupFile =
+          File('${exportDir.path}/rojob_backup_light_20261214.db');
+      fullBackupFile.copySync(telegramBackupFile.path);
+      BackupRepository.stripDocumentsAndCompact(telegramBackupFile);
+
+      // ২. টেলিগ্রাম ব্যাকআপ ভ্যালিডেশন ও রিস্টোর
+      final validation = await repo.validateBackupFile(telegramBackupFile.path);
+      expect(validation.isValid, isTrue);
+      expect(validation.isLightweight, isTrue);
+
+      AppDatabase? reopenedDb;
+      await repo.restoreBackup(
+        telegramBackupFile.path,
+        customLiveDbFile: liveDbFile,
+        databaseOpener: () => AppDatabase(NativeDatabase(liveDbFile)),
+        onDatabaseReopened: (newDb) => reopenedDb = newDb,
+      );
+      expect(reopenedDb, isNotNull);
+
+      // ৩. রিস্টোরকৃত ডেটাবেজ থেকে আবেদন ও আর্থিক হিসাব কোনো এরর ছাড়াই লোড হয়
+      final listWithFin =
+          await reopenedDb!.applicationDao.getApplicationsWithFinancials();
+      expect(listWithFin, isNotEmpty);
+      final restoredItem =
+          listWithFin.firstWhere((e) => e.application.id == appId);
+      expect(restoredItem.application.applicantPhoto, isNull);
+      expect(restoredItem.toDemoApplication().applicantPhoto, isNull);
+
+      // ৪. রিস্টোরের পর পুনরায় নতুন প্রোফাইল ছবি সেট করা যায়
+      final newPhoto = Uint8List.fromList([0x89, 0x50, 0x4E, 0x47, 9, 8, 7]);
+      await reopenedDb!.applicationDao.updateApplicantPhoto(appId, newPhoto);
+      final afterNewPhoto =
+          await reopenedDb!.applicationDao.getApplicationById(appId);
+      expect(afterNewPhoto?.applicantPhoto, equals(newPhoto));
+
+      await reopenedDb!.close();
+    });
+
+    test('পুরনো v6 টেলিগ্রাম ব্যাকআপ (applicant_photo কলাম ছাড়া) ইমপোর্ট করলেও কোনো এরর ছাড়াই মাইগ্রেট ও লোড হয়', () async {
+      final exportDir = Directory('${tempDir.path}/tg_v6_reimport_test');
+      final backupFile =
+          await repo.exportBackup(customDestinationDir: exportDir.path);
+      final v6TelegramFile =
+          File('${exportDir.path}/rojob_backup_light_v6.db');
+      backupFile.copySync(v6TelegramFile.path);
+      BackupRepository.stripDocumentsAndCompact(v6TelegramFile);
+
+      // v6 স্কিমায় নামিয়ে আনি (applicant_photo কলাম সরিয়ে)
+      final sqlite = sqlite3.open(v6TelegramFile.path);
+      sqlite.execute('ALTER TABLE applications DROP COLUMN applicant_photo;');
+      sqlite.execute('PRAGMA user_version = 6;');
+      sqlite.close();
+
+      final validation = await repo.validateBackupFile(v6TelegramFile.path);
+      expect(validation.isValid, isTrue);
+
+      AppDatabase? reopenedDb;
+      await repo.restoreBackup(
+        v6TelegramFile.path,
+        customLiveDbFile: liveDbFile,
+        databaseOpener: () => AppDatabase(NativeDatabase(liveDbFile)),
+        onDatabaseReopened: (newDb) => reopenedDb = newDb,
+      );
+      expect(reopenedDb, isNotNull);
+
+      final listWithFin =
+          await reopenedDb!.applicationDao.getApplicationsWithFinancials();
+      expect(listWithFin, isNotEmpty);
+      expect(listWithFin.first.application.applicantPhoto, isNull);
+      expect(listWithFin.first.toDemoApplication().applicantPhoto, isNull);
+
+      await reopenedDb!.close();
     });
 
     test('ভবিষ্যতের নতুন স্কিমা ভার্সনের ফাইল রিজেক্ট করে এবং আপডেট নোটিশ দেয়', () async {

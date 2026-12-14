@@ -473,6 +473,20 @@ class ApplicationController extends MutationController {
     _ref?.invalidate(applicationWithFinancialsDetailProvider(id));
   }
 
+  /// আবেদনকারীর প্রোফাইল ছবি যুক্ত, আপডেট বা মুছে ফেলা
+  Future<void> updateApplicantPhoto({
+    required String applicationId,
+    required Uint8List? photo,
+  }) async {
+    await execute(() => _repo.updateApplicantPhoto(
+          applicationId: applicationId,
+          photo: photo,
+        ));
+    _invalidateAll();
+    _ref?.invalidate(applicationDetailProvider(applicationId));
+    _ref?.invalidate(applicationWithFinancialsDetailProvider(applicationId));
+  }
+
   /// আবেদন সফট ডিলিট
   Future<void> deleteApplication(String id) async {
     await execute(() => _repo.deleteApplication(id));

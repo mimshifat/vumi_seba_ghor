@@ -328,7 +328,7 @@ void main() {
       try {
         final ver =
             await upgradedDb.customSelect('PRAGMA user_version;').getSingle();
-        expect(ver.read<int>('user_version'), 6);
+        expect(ver.read<int>('user_version'), AppDatabase.currentSchemaVersion);
 
         // ১. ট্রিগার অপসারণ হওয়ায় সক্রিয় আবেদনের নাম ও অফিস আপডেট করা যায়
         final upgradedAppRepo = ApplicationRepository(upgradedDb);

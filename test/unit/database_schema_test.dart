@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:bhumi_kajer_hisab/core/database/app_database.dart';
 import 'package:bhumi_kajer_hisab/core/database/database_seeder.dart';
-import 'package:drift/drift.dart';
+import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -581,8 +581,41 @@ void main() {
     test('schemaVersion বর্তমান সংস্করণের সমান', () async {
       final db = createTestDatabase();
       expect(db.schemaVersion, AppDatabase.currentSchemaVersion);
-      expect(db.schemaVersion, 6);
+      expect(db.schemaVersion, 7);
       await db.close();
+    });
+
+    test('v6 থেকে v7 মাইগ্রেশনে applicant_photo কলাম যোগ হয় এবং পুরনো তথ্য অক্ষত থাকে', () async {
+      final file = File(
+        '${Directory.systemTemp.path}/rojob_v6_to_v7_test_${DateTime.now().microsecondsSinceEpoch}.sqlite',
+      );
+      addTearDown(() {
+        if (file.existsSync()) file.deleteSync();
+      });
+
+      // v6 ডাটাবেজ তৈরি করে (applicant_photo ছাড়া)
+      final v6Db = AppDatabase(NativeDatabase(file));
+      await v6Db.into(v6Db.applications).insert(buildApplication(id: 'app-v6'));
+      await v6Db.customStatement('ALTER TABLE applications DROP COLUMN applicant_photo;');
+      await v6Db.customStatement('PRAGMA user_version = 6;');
+      await v6Db.close();
+
+      // v7 দিয়ে পুনরায় খোলার পর মাইগ্রেশন যাচাই
+      final upgradedDb = AppDatabase(NativeDatabase(file));
+      try {
+        final cols = await upgradedDb
+            .customSelect("PRAGMA table_info('applications')")
+            .get();
+        final colNames = cols.map((r) => r.read<String>('name')).toSet();
+        expect(colNames, contains('applicant_photo'));
+
+        final row = await upgradedDb.applicationDao.getApplicationById('app-v6');
+        expect(row, isNotNull);
+        expect(row!.applicantName, 'টেস্ট আবেদনকারী');
+        expect(row.applicantPhoto, isNull);
+      } finally {
+        await upgradedDb.close();
+      }
     });
 
     test('ডেটাবেজ খোলার পর সব টেবিল ও ভিউ প্রস্তুত থাকে', () async {
