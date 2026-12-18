@@ -333,6 +333,84 @@ class FinanceRepository {
     }
   }
 
+  /// বিদ্যমান খরচ হালনাগাদ (সফট-ডিলিট + নতুন এন্ট্রি; অডিট ট্রেইল ও স্ট্যাটাস মেটাডেটা অক্ষত থাকে)
+  Future<Expense> updateExpense({
+    required String id,
+    required int amountPaisa,
+    required String category,
+    DateTime? date,
+    String? note,
+  }) async {
+    try {
+      if (amountPaisa <= 0) {
+        throw AppFailure.invalidAmount('খরচের পরিমাণ শূন্যের বেশি হতে হবে।');
+      }
+
+      final cleanCategory = category.trim();
+      if (cleanCategory.isEmpty) {
+        throw AppFailure.requiredField('খরচের খাত নির্বাচন');
+      }
+
+      return await _db.transaction(() async {
+        final existing = await _db.financeDao.getExpenseById(id);
+        if (existing == null) {
+          throw AppFailure.custom('সংশ্লিষ্ট খরচের রেকর্ডটি খুঁজে পাওয়া যায়নি।');
+        }
+
+        if (existing.isGeneral == 0 && existing.applicationId != null) {
+          final app =
+              await _db.applicationDao.getApplicationById(existing.applicationId!);
+          if (app == null) {
+            throw AppFailure.custom('সংশ্লিষ্ট আবেদনটি খুঁজে পাওয়া যায়নি।');
+          }
+        }
+
+        final expDate = date?.millisecondsSinceEpoch ?? existing.date;
+        final cleanNote = note?.trim();
+        final finalNote =
+            (cleanNote != null && cleanNote.isNotEmpty) ? cleanNote : null;
+
+        if (existing.amount == amountPaisa &&
+            existing.category == cleanCategory &&
+            existing.date == expDate &&
+            existing.note == finalNote) {
+          return existing;
+        }
+
+        final now = DateTime.now().millisecondsSinceEpoch;
+        final newExpenseId = _uuid.v4();
+
+        // ১. পূর্বের ভুল এন্ট্রি সফট ডিলিট (ক্যাশবই অডিট ট্রেইল সংরক্ষিত থাকে)
+        await _db.financeDao.softDeleteExpense(id, timestamp: now);
+
+        // ২. সংশোধিত নতুন এন্ট্রি সংরক্ষণ (স্ট্যাটাস লিংক অক্ষত রেখে)
+        await _db.financeDao.insertExpense(
+          ExpensesCompanion.insert(
+            id: newExpenseId,
+            applicationId: Value(existing.applicationId),
+            amount: amountPaisa,
+            category: cleanCategory,
+            date: expDate,
+            isGeneral: Value(existing.isGeneral),
+            note: Value(finalNote),
+            statusHistoryId: Value(existing.statusHistoryId),
+            statusName: Value(existing.statusName),
+            isStatusExp: Value(existing.isStatusExp),
+            createdAt: now,
+            updatedAt: now,
+          ),
+        );
+
+        final updated = await (_db.select(_db.expenses)
+              ..where((tbl) => tbl.id.equals(newExpenseId)))
+            .getSingle();
+        return updated;
+      });
+    } catch (e, s) {
+      throw AppFailure.fromException(e, s);
+    }
+  }
+
   /// খরচ সফট ডিলিট
   Future<void> deleteExpense(String id) async {
     try {

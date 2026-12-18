@@ -363,6 +363,7 @@ class FinanceController extends MutationController {
   void _invalidateAll() {
     if (_ref != null) {
       _ref.invalidate(allUnifiedTransactionsStreamProvider);
+      _ref.invalidate(unifiedTransactionsStreamProvider);
       _ref.invalidate(applicationsWithFinancialsStreamProvider);
       _ref.invalidate(financialOverviewProvider);
       _ref.invalidate(todayFinancialSnapshotProvider);
@@ -399,6 +400,7 @@ class FinanceController extends MutationController {
       _invalidateAll();
       _ref?.invalidate(applicationPaymentsProvider(applicationId));
       _ref?.invalidate(applicationWithFinancialsDetailProvider(applicationId));
+      _ref?.invalidate(applicationFinancialsProvider(applicationId));
     }
     return res;
   }
@@ -429,6 +431,8 @@ class FinanceController extends MutationController {
     if (res != null) {
       _invalidateAll();
       _ref?.invalidate(applicationExpensesProvider(applicationId));
+      _ref?.invalidate(applicationWithFinancialsDetailProvider(applicationId));
+      _ref?.invalidate(applicationFinancialsProvider(applicationId));
     }
     return res;
   }
@@ -503,6 +507,7 @@ class FinanceController extends MutationController {
       _invalidateAll();
       _ref?.invalidate(applicationPaymentsProvider(applicationId));
       _ref?.invalidate(applicationWithFinancialsDetailProvider(applicationId));
+      _ref?.invalidate(applicationFinancialsProvider(applicationId));
     }
     return res;
   }
@@ -527,16 +532,57 @@ class FinanceController extends MutationController {
     }
   }
 
+  /// বিদ্যমান খরচ হালনাগাদ
+  Future<Expense?> updateExpense({
+    required String id,
+    String? applicationId,
+    required int amountPaisa,
+    required String category,
+    DateTime? date,
+    String? note,
+  }) async {
+    final res = await execute(() => _repo.updateExpense(
+          id: id,
+          amountPaisa: amountPaisa,
+          category: category,
+          date: date,
+          note: note,
+        ));
+    if (res != null) {
+      _invalidateAll();
+      if (applicationId != null) {
+        _ref?.invalidate(applicationExpensesProvider(applicationId));
+        _ref?.invalidate(applicationWithFinancialsDetailProvider(applicationId));
+        _ref?.invalidate(applicationFinancialsProvider(applicationId));
+      } else {
+        _ref?.invalidate(generalExpensesProvider);
+      }
+    }
+    return res;
+  }
+
   /// খরচ সফট ডিলিট
-  Future<void> deleteExpense(String id) async {
+  Future<void> deleteExpense(String id, {String? applicationId}) async {
     await execute(() => _repo.deleteExpense(id));
     _invalidateAll();
+    if (applicationId != null) {
+      _ref?.invalidate(applicationExpensesProvider(applicationId));
+      _ref?.invalidate(applicationWithFinancialsDetailProvider(applicationId));
+    } else {
+      _ref?.invalidate(generalExpensesProvider);
+    }
   }
 
   /// খরচ পুনরুদ্ধার
-  Future<void> restoreExpense(String id) async {
+  Future<void> restoreExpense(String id, {String? applicationId}) async {
     await execute(() => _repo.restoreExpense(id));
     _invalidateAll();
+    if (applicationId != null) {
+      _ref?.invalidate(applicationExpensesProvider(applicationId));
+      _ref?.invalidate(applicationWithFinancialsDetailProvider(applicationId));
+    } else {
+      _ref?.invalidate(generalExpensesProvider);
+    }
   }
 
   /// স্বতন্ত্র আয় সফট ডিলিট

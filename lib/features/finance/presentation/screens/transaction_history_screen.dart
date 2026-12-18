@@ -10,6 +10,7 @@ import '../../../../core/widgets/confirm_dialog.dart';
 import '../../../../core/widgets/empty_state.dart';
 import '../../../applications/presentation/providers/application_providers.dart';
 import '../providers/finance_providers.dart';
+import 'expense_form_screen.dart';
 import 'payment_form_screen.dart';
 
 class TransactionHistoryScreen extends ConsumerStatefulWidget {
@@ -598,6 +599,63 @@ class _TransactionHistoryScreenState
                         backgroundColor: AppColors.rose,
                       ),
                     );
+                  },
+                ),
+              ],
+            ),
+          ],
+          if ((tx.source == TransactionSource.applicationExpense ||
+                  tx.source == TransactionSource.statusExpense ||
+                  tx.source == TransactionSource.generalExpense) &&
+              tx.id.trim().isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                TextButton.icon(
+                  key: Key('tx_expense_edit_${tx.id}'),
+                  icon: const Icon(Icons.edit_outlined, size: 15),
+                  label: const Text('সম্পাদনা',
+                      style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600)),
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppColors.primary,
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    minimumSize: const Size(0, 28),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  onPressed: () {
+                    final isGeneral =
+                        tx.source == TransactionSource.generalExpense;
+                    final expenseToEdit = DemoExpense(
+                      id: tx.id,
+                      applicationId: isGeneral ? null : tx.applicationId,
+                      applicationTitle: tx.applicantName,
+                      amount: tx.amount,
+                      category: tx.category,
+                      date: tx.date,
+                      isGeneral: isGeneral,
+                      note: tx.note,
+                      statusHistoryId: tx.statusHistoryId,
+                      statusName: tx.statusName,
+                      isStatusExpense:
+                          tx.source == TransactionSource.statusExpense,
+                    );
+                    Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (ctx) => ExpenseFormScreen(
+                          defaultApplicationId:
+                              isGeneral ? null : tx.applicationId,
+                          defaultApplicationTitle: tx.applicantName,
+                          existingExpense: expenseToEdit,
+                          amountOnly:
+                              tx.source == TransactionSource.statusExpense,
+                        ),
+                      ),
+                    ).then((_) {
+                      ref.invalidate(allUnifiedTransactionsStreamProvider);
+                      ref.invalidate(unifiedTransactionsStreamProvider);
+                      ref.invalidate(applicationsWithFinancialsStreamProvider);
+                    });
                   },
                 ),
               ],

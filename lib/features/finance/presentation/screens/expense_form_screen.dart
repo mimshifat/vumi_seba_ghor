@@ -4,6 +4,7 @@ import '../../../../core/constants/app_colors.dart';
 import '../../../../core/constants/app_spacing.dart';
 import '../../../../core/constants/app_typography.dart';
 import '../../../../core/demo/demo_data.dart';
+import '../../../../core/errors/app_failure.dart';
 import '../../../../core/utils/bengali_digits.dart';
 import '../../../../core/utils/money.dart';
 import '../../../../core/widgets/app_button.dart';
@@ -18,11 +19,15 @@ import '../providers/finance_providers.dart';
 class ExpenseFormScreen extends ConsumerStatefulWidget {
   final String? defaultApplicationId;
   final String? defaultApplicationTitle;
+  final DemoExpense? existingExpense;
+  final bool amountOnly;
 
   const ExpenseFormScreen({
     super.key,
     this.defaultApplicationId,
     this.defaultApplicationTitle,
+    this.existingExpense,
+    this.amountOnly = false,
   });
 
   @override
@@ -39,10 +44,25 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
   String? _selectedCategory;
   DateTime _expenseDate = DateTime.now();
 
+  bool get _isEditing => widget.existingExpense != null;
+  bool get _isAmountOnly =>
+      _isEditing &&
+      (widget.amountOnly || widget.existingExpense!.isStatusExpense);
+
   @override
   void initState() {
     super.initState();
-    _selectedAppId = widget.defaultApplicationId;
+    final existing = widget.existingExpense;
+    if (existing != null) {
+      _isGeneralExpense = existing.isGeneral;
+      _selectedAppId = widget.defaultApplicationId ?? existing.applicationId;
+      _amountController.text = existing.amount.inTaka.toString();
+      _selectedCategory = existing.category;
+      _expenseDate = existing.date;
+      _noteController.text = existing.note ?? '';
+    } else {
+      _selectedAppId = widget.defaultApplicationId;
+    }
   }
 
   @override
@@ -94,6 +114,44 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
     );
   }
 
+  int _parsedEnteredTaka() {
+    final cleaned = BengaliDigits.toEnglish(
+      _amountController.text.replaceAll(',', '').replaceAll('৳', '').trim(),
+    );
+    final parsed = int.tryParse(cleaned) ?? 0;
+    return parsed > 0 ? parsed : 0;
+  }
+
+  Money _otherExpenseAmount(DemoApplication app) {
+    if (!_isEditing) return app.expenseAmount;
+    final rawOther = app.expenseAmount - widget.existingExpense!.amount;
+    return rawOther.isPositive ? rawOther : Money.zero;
+  }
+
+  Widget _buildAppFinanceBrief(String label, String value, Color color) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          label,
+          style: AppTypography.bodySmall.copyWith(
+            fontSize: 11,
+            color: AppColors.textMuted,
+          ),
+        ),
+        const SizedBox(height: 2),
+        Text(
+          value,
+          style: AppTypography.titleMedium.copyWith(
+            fontSize: 13.5,
+            fontWeight: FontWeight.w700,
+            color: color,
+          ),
+        ),
+      ],
+    );
+  }
+
   Future<void> _saveExpense() async {
     if (!_formKey.currentState!.validate()) return;
 
@@ -120,43 +178,77 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
 
     final categoryToSave = _selectedCategory ??
         (_isGeneralExpense ? 'দোকান ভাড়া' : 'সরকারি ফি');
+    final trimmedNote = _noteController.text.trim();
+    final noteToSave = trimmedNote.isNotEmpty ? trimmedNote : null;
 
     try {
-      if (_isGeneralExpense) {
-        await ref.read(financeControllerProvider.notifier).addGeneralExpense(
-              amountPaisa: Money.fromTaka(taka).paisa,
-              category: categoryToSave,
-              date: _expenseDate,
-              note: _noteController.text.trim().isNotEmpty
-                  ? _noteController.text.trim()
-                  : null,
-            );
+      dynamic savedExpense;
+      if (_isEditing) {
+        savedExpense =
+            await ref.read(financeControllerProvider.notifier).updateExpense(
+                  id: widget.existingExpense!.id,
+                  applicationId: _isGeneralExpense ? null : _selectedAppId,
+                  amountPaisa: Money.fromTaka(taka).paisa,
+                  category: categoryToSave,
+                  date: _expenseDate,
+                  note: noteToSave,
+                );
+      } else if (_isGeneralExpense) {
+        savedExpense =
+            await ref.read(financeControllerProvider.notifier).addGeneralExpense(
+                  amountPaisa: Money.fromTaka(taka).paisa,
+                  category: categoryToSave,
+                  date: _expenseDate,
+                  note: noteToSave,
+                );
       } else {
-        await ref
+        savedExpense = await ref
             .read(financeControllerProvider.notifier)
             .addApplicationExpense(
               applicationId: _selectedAppId!,
               amountPaisa: Money.fromTaka(taka).paisa,
               category: categoryToSave,
               date: _expenseDate,
-              note: _noteController.text.trim().isNotEmpty
-                  ? _noteController.text.trim()
-                  : null,
+              note: noteToSave,
             );
+      }
+
+      if (savedExpense == null) {
+        if (!mounted) return;
+        final controllerState = ref.read(financeControllerProvider);
+        final err = controllerState.error;
+        final errMsg = err is AppFailure
+            ? err.message
+            : (err?.toString() ??
+                'খরচ সংরক্ষণে সমস্যা হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।');
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(errMsg),
+            backgroundColor: AppColors.rose,
+          ),
+        );
+        return;
       }
 
       if (!mounted) return;
 
       ref.invalidate(allUnifiedTransactionsStreamProvider);
+      ref.invalidate(unifiedTransactionsStreamProvider);
       ref.invalidate(applicationsWithFinancialsStreamProvider);
+      if (_selectedAppId != null) {
+        ref.invalidate(applicationExpensesProvider(_selectedAppId!));
+        ref.invalidate(applicationWithFinancialsDetailProvider(_selectedAppId!));
+        ref.invalidate(applicationFinancialsProvider(_selectedAppId!));
+      }
       ref.invalidate(financialOverviewProvider);
       ref.invalidate(todayFinancialSnapshotProvider);
       ref.invalidate(thisMonthFinancialSnapshotProvider);
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-              '৳${BengaliDigits.toBengali(taka)} খরচ সফলভাবে সংরক্ষিত হয়েছে!'),
+          content: Text(_isEditing
+              ? '৳${BengaliDigits.toBengali(taka)} খরচের তথ্য হালনাগাদ হয়েছে!'
+              : '৳${BengaliDigits.toBengali(taka)} খরচ সফলভাবে সংরক্ষিত হয়েছে!'),
           backgroundColor: AppColors.emerald,
         ),
       );
@@ -164,9 +256,10 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
       Navigator.of(context).pop(true);
     } catch (e) {
       if (!mounted) return;
+      final msg = e is AppFailure ? e.message : e.toString();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(e.toString()),
+          content: Text(msg),
           backgroundColor: AppColors.rose,
         ),
       );
@@ -177,28 +270,57 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
   Widget build(BuildContext context) {
     final allAppsAsync = ref.watch(applicationsWithFinancialsStreamProvider);
     final allApps = allAppsAsync.valueOrNull ?? const [];
+    final isSaving = ref.watch(financeControllerProvider).isLoading;
 
-    if (_selectedAppId == null && allApps.isNotEmpty) {
+    if (!_isEditing && _selectedAppId == null && allApps.isNotEmpty) {
       _selectedAppId = allApps.first.application.id;
     }
+
+    final matchedItem =
+        allApps.where((a) => a.application.id == _selectedAppId).firstOrNull;
+    final app = matchedItem?.toDemoApplication();
+    final dropdownValue =
+        allApps.any((a) => a.application.id == _selectedAppId)
+            ? _selectedAppId
+            : null;
+    final enteredTaka = _parsedEnteredTaka();
+    final enteredMoney =
+        enteredTaka > 0 ? Money.fromTaka(enteredTaka) : Money.zero;
+    final otherExpense = app != null ? _otherExpenseAmount(app) : Money.zero;
+    final projectedExpense = otherExpense + enteredMoney;
+    final projectedIncome =
+        app != null ? (app.receivedAmount - projectedExpense) : Money.zero;
+    final showProjectedPreview =
+        app != null && (_isEditing || enteredTaka > 0);
 
     final liveCategoriesAsync =
         ref.watch(expenseCategoriesStreamProvider(_isGeneralExpense));
     final liveCatList = liveCategoriesAsync.valueOrNull?.map((c) => c.name).toList();
-    final categories = (liveCatList != null && liveCatList.isNotEmpty)
+    final baseCategories = (liveCatList != null && liveCatList.isNotEmpty)
         ? liveCatList
         : (_isGeneralExpense
             ? DemoStore.generalExpenseCategories
             : DemoStore.applicationExpenseCategories);
 
+    final categories = <String>[
+      if (_isEditing &&
+          widget.existingExpense != null &&
+          _isGeneralExpense == widget.existingExpense!.isGeneral &&
+          !baseCategories.contains(widget.existingExpense!.category))
+        widget.existingExpense!.category,
+      ...baseCategories,
+    ];
+
     if (_selectedCategory == null || !categories.contains(_selectedCategory)) {
       _selectedCategory = categories.first;
     }
 
+    final statusLabel = widget.existingExpense?.statusName?.trim();
+
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
-        title: const Text('খরচ যোগ করুন'),
+        title: Text(_isEditing ? 'খরচের তথ্য সম্পাদনা' : 'খরচ যোগ করুন'),
       ),
       body: Form(
         key: _formKey,
@@ -216,10 +338,12 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
                 children: [
                   Expanded(
                     child: InkWell(
-                      onTap: () => setState(() {
-                        _isGeneralExpense = false;
-                        _selectedCategory = null;
-                      }),
+                      onTap: _isEditing
+                          ? null
+                          : () => setState(() {
+                                _isGeneralExpense = false;
+                                _selectedCategory = null;
+                              }),
                       borderRadius:
                           BorderRadius.circular(AppSpacing.radiusMd - 2),
                       child: Container(
@@ -258,10 +382,12 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
                   ),
                   Expanded(
                     child: InkWell(
-                      onTap: () => setState(() {
-                        _isGeneralExpense = true;
-                        _selectedCategory = null;
-                      }),
+                      onTap: _isEditing
+                          ? null
+                          : () => setState(() {
+                                _isGeneralExpense = true;
+                                _selectedCategory = null;
+                              }),
                       borderRadius:
                           BorderRadius.circular(AppSpacing.radiusMd - 2),
                       child: Container(
@@ -316,42 +442,171 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const AppFieldLabel(
-                      label: 'সংশ্লিষ্ট আবেদন নির্বাচন',
-                      isRequired: true,
+                    AppFieldLabel(
+                      label: _isEditing
+                          ? 'সংশ্লিষ্ট আবেদন'
+                          : 'সংশ্লিষ্ট আবেদন নির্বাচন',
+                      isRequired: !_isEditing,
                     ),
                     const SizedBox(height: AppSpacing.xs + 2),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      decoration: BoxDecoration(
-                        color: AppColors.slate50,
-                        borderRadius:
-                            BorderRadius.circular(AppSpacing.radiusMd),
-                        border: Border.all(color: AppColors.border),
-                      ),
-                      child: DropdownButtonHideUnderline(
-                        child: DropdownButton<String>(
-                          value: _selectedAppId,
-                          isExpanded: true,
-                          items: allApps.map((item) {
-                            final a = item.application;
-                            return DropdownMenuItem(
-                              value: a.id,
-                              child: Text(
-                                '${a.applicantName} (${a.workType})',
-                                style: AppTypography.bodyMedium
-                                    .copyWith(fontWeight: FontWeight.w600),
-                              ),
-                            );
-                          }).toList(),
-                          onChanged: (val) {
-                            if (val != null) {
-                              setState(() => _selectedAppId = val);
-                            }
-                          },
+                    if (_isEditing && dropdownValue == null)
+                      Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 12, vertical: 13),
+                        decoration: BoxDecoration(
+                          color: AppColors.slate50,
+                          borderRadius:
+                              BorderRadius.circular(AppSpacing.radiusMd),
+                          border: Border.all(color: AppColors.border),
+                        ),
+                        child: Text(
+                          widget.defaultApplicationTitle ??
+                              widget.existingExpense?.applicationTitle ??
+                              'সংশ্লিষ্ট আবেদন',
+                          style: AppTypography.bodyMedium
+                              .copyWith(fontWeight: FontWeight.w600),
+                        ),
+                      )
+                    else
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        decoration: BoxDecoration(
+                          color: AppColors.slate50,
+                          borderRadius:
+                              BorderRadius.circular(AppSpacing.radiusMd),
+                          border: Border.all(color: AppColors.border),
+                        ),
+                        child: DropdownButtonHideUnderline(
+                          child: DropdownButton<String>(
+                            value: dropdownValue,
+                            isExpanded: true,
+                            items: allApps.map((item) {
+                              final a = item.application;
+                              return DropdownMenuItem(
+                                value: a.id,
+                                child: Text(
+                                  '${a.applicantName} (${a.workType})',
+                                  style: AppTypography.bodyMedium
+                                      .copyWith(fontWeight: FontWeight.w600),
+                                ),
+                              );
+                            }).toList(),
+                            onChanged: _isEditing
+                                ? null
+                                : (val) {
+                                    if (val != null) {
+                                      setState(() => _selectedAppId = val);
+                                    }
+                                  },
+                          ),
                         ),
                       ),
-                    ),
+                    if (statusLabel != null && statusLabel.isNotEmpty) ...[
+                      const SizedBox(height: AppSpacing.sm),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: AppColors.getStatusColor(statusLabel)
+                              .withValues(alpha: 0.10),
+                          borderRadius:
+                              BorderRadius.circular(AppSpacing.radiusSm),
+                          border: Border.all(
+                            color: AppColors.getStatusColor(statusLabel)
+                                .withValues(alpha: 0.3),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 7,
+                              height: 7,
+                              decoration: BoxDecoration(
+                                color: AppColors.getStatusColor(statusLabel),
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              'খরচের ধাপ (স্ট্যাটাস): $statusLabel',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.getStatusColor(statusLabel),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                    if (app != null) ...[
+                      const SizedBox(height: AppSpacing.md),
+                      const Divider(),
+                      const SizedBox(height: AppSpacing.sm),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          _buildAppFinanceBrief(
+                            'মোট আদায়',
+                            app.receivedAmount.formatBengali(),
+                            AppColors.emerald,
+                          ),
+                          _buildAppFinanceBrief(
+                            'বর্তমান মোট খরচ',
+                            app.expenseAmount.formatBengali(),
+                            AppColors.rose,
+                          ),
+                          _buildAppFinanceBrief(
+                            'প্রকৃত ইনকাম',
+                            app.actualIncome.formatBengali(),
+                            app.actualIncome.isNegative
+                                ? AppColors.rose
+                                : AppColors.emeraldDark,
+                          ),
+                        ],
+                      ),
+                      if (showProjectedPreview) ...[
+                        const SizedBox(height: AppSpacing.sm),
+                        Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 8),
+                          decoration: BoxDecoration(
+                            color: AppColors.roseSurface.withValues(alpha: 0.6),
+                            borderRadius:
+                                BorderRadius.circular(AppSpacing.radiusMd),
+                            border: Border.all(
+                              color: AppColors.rose.withValues(alpha: 0.25),
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: _buildAppFinanceBrief(
+                                  _isEditing
+                                      ? 'সংশোধনের পর মোট খরচ'
+                                      : 'খরচের পর মোট খরচ',
+                                  projectedExpense.formatBengali(),
+                                  AppColors.rose,
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: _buildAppFinanceBrief(
+                                  'নতুন প্রকৃত ইনকাম',
+                                  projectedIncome.formatBengali(),
+                                  projectedIncome.isNegative
+                                      ? AppColors.rose
+                                      : AppColors.emeraldDark,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ],
                   ],
                 ),
               ),
@@ -375,117 +630,140 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
                     controller: _amountController,
                     isRequired: true,
                     showQuickChips: true,
+                    onAmountChanged: (_) => setState(() {}),
                   ),
-                  const SizedBox(height: AppSpacing.lg),
-
-                  // Category Selector with + Add button
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      const AppFieldLabel(
-                        label: 'খরচের খাত / ক্যাটাগরি',
-                        isRequired: true,
-                      ),
-                      InkWell(
-                        onTap: _showAddCategoryDialog,
-                        child: Text(
-                          '+ নতুন খাত',
-                          style: AppTypography.labelMedium
-                              .copyWith(color: AppColors.primary),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: AppSpacing.xs + 2),
-
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: categories.map((cat) {
-                      final isSelected = _selectedCategory == cat;
-                      return ChoiceChip(
-                        label: Text(cat),
-                        selected: isSelected,
-                        onSelected: (sel) {
-                          if (sel) setState(() => _selectedCategory = cat);
-                        },
-                        selectedColor: AppColors.roseSurface,
-                        backgroundColor: AppColors.slate100,
-                        labelStyle: TextStyle(
-                          color: isSelected
-                              ? AppColors.rose
-                              : AppColors.textSecondary,
-                          fontWeight:
-                              isSelected ? FontWeight.w700 : FontWeight.w500,
-                          fontSize: 12,
-                          fontFamily: AppTypography.fontFamily,
-                        ),
-                        side: BorderSide(
-                          color: isSelected
-                              ? AppColors.rose
-                              : AppColors.border,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius:
-                              BorderRadius.circular(AppSpacing.radiusPill),
-                        ),
-                      );
-                    }).toList(),
-                  ),
-
-                  const SizedBox(height: AppSpacing.lg),
-
-                  // Expense Date
-                  const AppFieldLabel(
-                    label: 'খরচের তারিখ',
-                    isRequired: true,
-                  ),
-                  const SizedBox(height: AppSpacing.xs + 2),
-                  InkWell(
-                    onTap: () async {
-                      final picked = await showDatePicker(
-                        context: context,
-                        initialDate: _expenseDate,
-                        firstDate: DateTime(2020),
-                        lastDate: DateTime(2035),
-                      );
-                      if (picked != null) {
-                        setState(() => _expenseDate = picked);
-                      }
-                    },
-                    borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-                    child: Container(
+                  if (_isAmountOnly) ...[
+                    const SizedBox(height: AppSpacing.md),
+                    Container(
+                      width: double.infinity,
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 14, vertical: 13),
+                          horizontal: 12, vertical: 10),
                       decoration: BoxDecoration(
-                        color: Colors.white,
+                        color: AppColors.slate50,
                         borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-                        border: Border.all(color: AppColors.border),
+                        border: Border.all(color: AppColors.slate200),
                       ),
-                      child: Row(
-                        children: [
-                          const Icon(Icons.calendar_today_outlined,
-                              size: 16, color: AppColors.rose),
-                          const SizedBox(width: AppSpacing.sm),
-                          Text(
-                            BengaliDigits.toBengali(
-                                '${_expenseDate.day}/${_expenseDate.month}/${_expenseDate.year}'),
-                            style: AppTypography.bodyMedium
-                                .copyWith(fontWeight: FontWeight.w600),
-                          ),
-                        ],
+                      child: Text(
+                        'খাত: $_selectedCategory • তারিখ: ${BengaliDigits.toBengali('${_expenseDate.day}/${_expenseDate.month}/${_expenseDate.year}')}${_noteController.text.trim().isNotEmpty ? ' • ${_noteController.text.trim()}' : ''}',
+                        style: AppTypography.bodySmall.copyWith(
+                          color: AppColors.textSecondary,
+                          fontSize: 12,
+                        ),
                       ),
                     ),
-                  ),
+                  ] else ...[
+                    const SizedBox(height: AppSpacing.lg),
 
-                  const SizedBox(height: AppSpacing.md),
+                    // Category Selector with + Add button
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const AppFieldLabel(
+                          label: 'খরচের খাত / ক্যাটাগরি',
+                          isRequired: true,
+                        ),
+                        InkWell(
+                          onTap: _showAddCategoryDialog,
+                          child: Text(
+                            '+ নতুন খাত',
+                            style: AppTypography.labelMedium
+                                .copyWith(color: AppColors.primary),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: AppSpacing.xs + 2),
 
-                  // Note
-                  AppTextField(
-                    label: 'বিবরণ বা ভাউচার নোট',
-                    hint: 'যেমন: খতিয়ান ড্রাফটিং ফি, সার্ভেয়ার বকশিশ ইত্যাদি',
-                    controller: _noteController,
-                  ),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: categories.map((cat) {
+                        final isSelected = _selectedCategory == cat;
+                        return ChoiceChip(
+                          label: Text(cat),
+                          selected: isSelected,
+                          onSelected: (sel) {
+                            if (sel) setState(() => _selectedCategory = cat);
+                          },
+                          selectedColor: AppColors.roseSurface,
+                          backgroundColor: AppColors.slate100,
+                          labelStyle: TextStyle(
+                            color: isSelected
+                                ? AppColors.rose
+                                : AppColors.textSecondary,
+                            fontWeight:
+                                isSelected ? FontWeight.w700 : FontWeight.w500,
+                            fontSize: 12,
+                            fontFamily: AppTypography.fontFamily,
+                          ),
+                          side: BorderSide(
+                            color: isSelected
+                                ? AppColors.rose
+                                : AppColors.border,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius:
+                                BorderRadius.circular(AppSpacing.radiusPill),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+
+                    const SizedBox(height: AppSpacing.lg),
+
+                    // Expense Date
+                    const AppFieldLabel(
+                      label: 'খরচের তারিখ',
+                      isRequired: true,
+                    ),
+                    const SizedBox(height: AppSpacing.xs + 2),
+                    InkWell(
+                      onTap: () async {
+                        final picked = await showDatePicker(
+                          context: context,
+                          initialDate: _expenseDate,
+                          firstDate: DateTime(2020),
+                          lastDate: DateTime(2035),
+                        );
+                        if (picked != null) {
+                          setState(() => _expenseDate = picked);
+                        }
+                      },
+                      borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 14, vertical: 13),
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius:
+                              BorderRadius.circular(AppSpacing.radiusMd),
+                          border: Border.all(color: AppColors.border),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.calendar_today_outlined,
+                                size: 16, color: AppColors.rose),
+                            const SizedBox(width: AppSpacing.sm),
+                            Text(
+                              BengaliDigits.toBengali(
+                                  '${_expenseDate.day}/${_expenseDate.month}/${_expenseDate.year}'),
+                              style: AppTypography.bodyMedium
+                                  .copyWith(fontWeight: FontWeight.w600),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+
+                    const SizedBox(height: AppSpacing.md),
+
+                    // Note
+                    AppTextField(
+                      label: 'বিবরণ বা ভাউচার নোট',
+                      hint: 'যেমন: খতিয়ান ড্রাফটিং ফি, সার্ভেয়ার বকশিশ ইত্যাদি',
+                      controller: _noteController,
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -493,9 +771,12 @@ class _ExpenseFormScreenState extends ConsumerState<ExpenseFormScreen> {
             const SizedBox(height: AppSpacing.xl),
 
             AppButton(
-              text: 'খরচ সংরক্ষণ করুন',
+              text: _isEditing
+                  ? 'পরিবর্তন সংরক্ষণ করুন'
+                  : 'খরচ সংরক্ষণ করুন',
               icon: Icons.check_circle_outline,
-              onPressed: _saveExpense,
+              isLoading: isSaving,
+              onPressed: isSaving ? null : _saveExpense,
             ),
           ],
         ),

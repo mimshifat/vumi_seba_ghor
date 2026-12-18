@@ -135,6 +135,13 @@ class FinanceDao extends DatabaseAccessor<AppDatabase>
   // ২. খরচ (Expenses)
   // -------------------------------------------------------------
 
+  /// নির্দিষ্ট খরচ আইডি দিয়ে সংগ্রহ (সক্রিয়)
+  Future<Expense?> getExpenseById(String id) {
+    return (select(expenses)
+          ..where((tbl) => tbl.id.equals(id) & tbl.deletedAt.isNull()))
+        .getSingleOrNull();
+  }
+
   /// নির্দিষ্ট আবেদনের সক্রিয় কাজের খরচের স্ট্রিম
   Stream<List<Expense>> watchExpensesForApplication(String applicationId) {
     return (select(expenses)

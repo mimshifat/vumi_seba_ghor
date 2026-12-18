@@ -1622,6 +1622,52 @@ class _ApplicationDetailScreenState
                                 ),
                               ),
                             ],
+                            Builder(
+                              builder: (context) {
+                                final stepExpenses = _app.expenses
+                                    .where((e) =>
+                                        e.statusHistoryId == item.id ||
+                                        (e.isStatusExpense &&
+                                            e.statusHistoryId == null &&
+                                            e.statusName == item.newStatus))
+                                    .toList();
+                                if (stepExpenses.isEmpty) {
+                                  return const SizedBox.shrink();
+                                }
+                                final totalStepExpense = stepExpenses.fold<Money>(
+                                  Money.zero,
+                                  (sum, e) => sum + e.amount,
+                                );
+                                return Padding(
+                                  padding: const EdgeInsets.only(top: 6),
+                                  child: Wrap(
+                                    spacing: 6,
+                                    runSpacing: 4,
+                                    children: [
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 8, vertical: 3),
+                                        decoration: BoxDecoration(
+                                          color: AppColors.roseSurface,
+                                          borderRadius: BorderRadius.circular(
+                                              AppSpacing.radiusXs),
+                                          border: Border.all(
+                                              color: AppColors.roseLight),
+                                        ),
+                                        child: Text(
+                                          'খরচ: ${totalStepExpense.formatBengali()}',
+                                          style: const TextStyle(
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w700,
+                                            color: AppColors.rose,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              },
+                            ),
                           ],
                         ),
                       ),
@@ -2116,78 +2162,157 @@ class _ApplicationDetailScreenState
             ),
           )
         else
-          ..._app.expenses.map((e) => Container(
-                margin: const EdgeInsets.only(bottom: AppSpacing.sm),
-                padding: const EdgeInsets.all(AppSpacing.md),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-                  border: Border.all(color: AppColors.slate200),
-                  boxShadow: const [
-                    BoxShadow(
-                      color: Color.fromRGBO(15, 23, 42, 0.02),
-                      blurRadius: 4,
-                      offset: Offset(0, 1),
+          ..._app.expenses.map((e) {
+            final statusLabel = e.statusName?.trim();
+            final hasStatus = statusLabel != null && statusLabel.isNotEmpty;
+            final statusColor =
+                hasStatus ? AppColors.getStatusColor(statusLabel) : null;
+            return Container(
+              margin: const EdgeInsets.only(bottom: AppSpacing.sm),
+              padding: const EdgeInsets.all(AppSpacing.md),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+                border: Border.all(color: AppColors.slate200),
+                boxShadow: const [
+                  BoxShadow(
+                    color: Color.fromRGBO(15, 23, 42, 0.02),
+                    blurRadius: 4,
+                    offset: Offset(0, 1),
+                  ),
+                ],
+              ),
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: AppColors.roseSurface,
+                      borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
                     ),
-                  ],
-                ),
-                child: Row(
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(8),
-                      decoration: BoxDecoration(
-                        color: AppColors.roseSurface,
-                        borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
-                      ),
-                      child: const Icon(Icons.arrow_upward_rounded, color: AppColors.rose, size: 18),
-                    ),
-                    const SizedBox(width: AppSpacing.md),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text(
-                                e.amount.formatBengali(),
-                                style: AppTypography.headingSmall.copyWith(
-                                  color: AppColors.rose,
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 15,
+                    child: const Icon(Icons.arrow_upward_rounded,
+                        color: AppColors.rose, size: 18),
+                  ),
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            Text(
+                              e.amount.formatBengali(),
+                              style: AppTypography.headingSmall.copyWith(
+                                color: AppColors.rose,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 15,
+                              ),
+                            ),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 6, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: AppColors.slate100,
+                                borderRadius:
+                                    BorderRadius.circular(AppSpacing.radiusXs),
+                              ),
+                              child: Text(
+                                e.category,
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.slate700,
                                 ),
                               ),
+                            ),
+                            if (hasStatus)
                               Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 7, vertical: 2),
                                 decoration: BoxDecoration(
-                                  color: AppColors.slate100,
-                                  borderRadius: BorderRadius.circular(AppSpacing.radiusXs),
-                                ),
-                                child: Text(
-                                  e.category,
-                                  style: const TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w600,
-                                    color: AppColors.slate700,
+                                  color: statusColor!.withValues(alpha: 0.12),
+                                  borderRadius: BorderRadius.circular(
+                                      AppSpacing.radiusXs),
+                                  border: Border.all(
+                                    color: statusColor.withValues(alpha: 0.3),
+                                    width: 0.8,
                                   ),
                                 ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Container(
+                                      width: 5,
+                                      height: 5,
+                                      decoration: BoxDecoration(
+                                        color: statusColor,
+                                        shape: BoxShape.circle,
+                                      ),
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      statusLabel,
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w700,
+                                        color: statusColor,
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
-                            ],
+                          ],
+                        ),
+                        const SizedBox(height: 3),
+                        Text(
+                          '${BengaliDigits.toBengali('${e.date.day}/${e.date.month}/${e.date.year}')}${e.note != null && e.note!.isNotEmpty ? ' • ${e.note}' : ''}',
+                          style: AppTypography.bodySmall.copyWith(
+                            color: AppColors.textSecondary,
+                            fontSize: 11.5,
                           ),
-                          const SizedBox(height: 3),
-                          Text(
-                            '${BengaliDigits.toBengali('${e.date.day}/${e.date.month}/${e.date.year}')}${e.note != null && e.note!.isNotEmpty ? ' • ${e.note}' : ''}',
-                            style: AppTypography.bodySmall.copyWith(
-                              color: AppColors.textSecondary,
-                              fontSize: 11.5,
-                            ),
-                          ),
-                        ],
-                      ),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
-              )),
+                  ),
+                  const SizedBox(width: AppSpacing.xs),
+                  IconButton(
+                    key: Key('expense_edit_${e.id}'),
+                    icon: const Icon(Icons.edit_outlined,
+                        size: 18, color: AppColors.primary),
+                    tooltip: 'খরচের পরিমাণ সম্পাদনা',
+                    visualDensity: VisualDensity.compact,
+                    constraints:
+                        const BoxConstraints(minWidth: 32, minHeight: 32),
+                    padding: const EdgeInsets.all(6),
+                    onPressed: () {
+                      showDialog<void>(
+                        context: context,
+                        builder: (_) => _EditExpenseAmountDialog(
+                          app: _app,
+                          expense: e,
+                          onUpdated: (updatedTaka) {
+                            if (!mounted) return;
+                            setState(() {});
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  'খরচের পরিমাণ ৳${BengaliDigits.toBengali(updatedTaka)} এ হালনাগাদ হয়েছে।',
+                                ),
+                                backgroundColor: AppColors.emerald,
+                              ),
+                            );
+                          },
+                        ),
+                      );
+                    },
+                  ),
+                ],
+              ),
+            );
+          }),
       ],
     );
   }
@@ -3564,6 +3689,352 @@ class _StatusChangeDialogState extends ConsumerState<_StatusChangeDialog> {
                               if (!context.mounted) return;
                               Navigator.pop(context);
                               widget.onStatusUpdated(targetStatus);
+                            },
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _EditExpenseAmountDialog extends ConsumerStatefulWidget {
+  final DemoApplication app;
+  final DemoExpense expense;
+  final ValueChanged<int> onUpdated;
+
+  const _EditExpenseAmountDialog({
+    required this.app,
+    required this.expense,
+    required this.onUpdated,
+  });
+
+  @override
+  ConsumerState<_EditExpenseAmountDialog> createState() =>
+      _EditExpenseAmountDialogState();
+}
+
+class _EditExpenseAmountDialogState
+    extends ConsumerState<_EditExpenseAmountDialog> {
+  late final TextEditingController _amountController;
+  bool _isSubmitting = false;
+  String? _dialogError;
+
+  @override
+  void initState() {
+    super.initState();
+    _amountController = TextEditingController(
+      text: widget.expense.amount.inTaka.toString(),
+    );
+  }
+
+  @override
+  void dispose() {
+    _amountController.dispose();
+    super.dispose();
+  }
+
+  int _parseTaka() {
+    final raw = _amountController.text
+        .replaceAll(',', '')
+        .replaceAll('৳', '')
+        .trim();
+    return int.tryParse(BengaliDigits.toEnglish(raw)) ?? 0;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final enteredTaka = _parseTaka();
+    final enteredMoney =
+        enteredTaka > 0 ? Money.fromTaka(enteredTaka) : Money.zero;
+    final rawOther = widget.app.expenseAmount - widget.expense.amount;
+    final otherExpense = rawOther.isPositive ? rawOther : Money.zero;
+    final projectedExpense = otherExpense + enteredMoney;
+    final projectedIncome = widget.app.receivedAmount - projectedExpense;
+    final statusLabel = widget.expense.statusName?.trim();
+    final hasStatus = statusLabel != null && statusLabel.isNotEmpty;
+    final statusColor =
+        hasStatus ? AppColors.getStatusColor(statusLabel) : AppColors.primary;
+
+    return Dialog(
+      backgroundColor: Colors.white,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppSpacing.radiusXl),
+      ),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(AppSpacing.lg),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: AppColors.roseSurface,
+                      borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+                    ),
+                    child: const Icon(
+                      Icons.edit_outlined,
+                      size: 18,
+                      color: AppColors.rose,
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.sm),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'খরচের পরিমাণ সম্পাদনা',
+                          style: AppTypography.headingSmall.copyWith(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          '${widget.expense.category} • ${BengaliDigits.toBengali('${widget.expense.date.day}/${widget.expense.date.month}/${widget.expense.date.year}')}',
+                          style: AppTypography.bodySmall.copyWith(
+                            color: AppColors.textSecondary,
+                            fontSize: 11.5,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              if (hasStatus) ...[
+                const SizedBox(height: AppSpacing.sm + 2),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: statusColor.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+                    border:
+                        Border.all(color: statusColor.withValues(alpha: 0.3)),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 6,
+                        height: 6,
+                        decoration: BoxDecoration(
+                          color: statusColor,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        'স্ট্যাটাস: $statusLabel',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: statusColor,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              const SizedBox(height: AppSpacing.md),
+              TextField(
+                controller: _amountController,
+                autofocus: true,
+                keyboardType: TextInputType.number,
+                onChanged: (_) => setState(() {
+                  _dialogError = null;
+                }),
+                decoration: InputDecoration(
+                  labelText: 'খরচের পরিমাণ',
+                  hintText: '০',
+                  prefixText: '৳ ',
+                  filled: true,
+                  fillColor: Colors.white,
+                  isDense: true,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 12,
+                  ),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+                    borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
+                  ),
+                  enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+                    borderSide: const BorderSide(color: Color(0xFFCBD5E1)),
+                  ),
+                  focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+                    borderSide: const BorderSide(
+                      color: AppColors.primary,
+                      width: 1.5,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: AppSpacing.md),
+              Container(
+                width: double.infinity,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF8FAFC),
+                  borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+                  border: Border.all(color: const Color(0xFFE2E8F0)),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'সংশোধনের পর মোট খরচ',
+                            style: AppTypography.bodySmall.copyWith(
+                              fontSize: 11,
+                              color: AppColors.textMuted,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            projectedExpense.formatBengali(),
+                            style: AppTypography.titleMedium.copyWith(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.rose,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: [
+                          Text(
+                            'নতুন প্রকৃত ইনকাম',
+                            textAlign: TextAlign.end,
+                            style: AppTypography.bodySmall.copyWith(
+                              fontSize: 11,
+                              color: AppColors.textMuted,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            projectedIncome.formatBengali(),
+                            style: AppTypography.titleMedium.copyWith(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                              color: projectedIncome.isNegative
+                                  ? AppColors.rose
+                                  : AppColors.emeraldDark,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (_dialogError != null) ...[
+                const SizedBox(height: AppSpacing.sm),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.roseSurface,
+                    borderRadius: BorderRadius.circular(AppSpacing.radiusSm),
+                    border: Border.all(color: AppColors.roseLight),
+                  ),
+                  child: Text(
+                    _dialogError!,
+                    style: const TextStyle(
+                      color: AppColors.rose,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+              const SizedBox(height: AppSpacing.lg),
+              Row(
+                children: [
+                  Expanded(
+                    child: AppButton(
+                      text: 'বাতিল',
+                      variant: ButtonVariant.outline,
+                      height: 42,
+                      onPressed:
+                          _isSubmitting ? null : () => Navigator.pop(context),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpacing.md),
+                  Expanded(
+                    child: AppButton(
+                      text: 'সংরক্ষণ করুন',
+                      height: 42,
+                      isLoading: _isSubmitting,
+                      onPressed: _isSubmitting
+                          ? null
+                          : () async {
+                              final taka = _parseTaka();
+                              if (taka <= 0) {
+                                setState(() {
+                                  _dialogError =
+                                      'অনুগ্রহ করে শূন্যের বেশি সঠিক পরিমাণ লিখুন।';
+                                });
+                                return;
+                              }
+                              setState(() {
+                                _isSubmitting = true;
+                                _dialogError = null;
+                              });
+
+                              final saved = await ref
+                                  .read(financeControllerProvider.notifier)
+                                  .updateExpense(
+                                    id: widget.expense.id,
+                                    applicationId: widget.app.id,
+                                    amountPaisa: Money.fromTaka(taka).paisa,
+                                    category: widget.expense.category,
+                                    date: widget.expense.date,
+                                    note: widget.expense.note,
+                                  );
+
+                              if (saved == null) {
+                                final err =
+                                    ref.read(financeControllerProvider).error;
+                                final msg = err is AppFailure
+                                    ? err.message
+                                    : (err?.toString() ??
+                                        'খরচের পরিমাণ হালনাগাদ করা যায়নি।');
+                                if (!mounted) return;
+                                setState(() {
+                                  _isSubmitting = false;
+                                  _dialogError = msg;
+                                });
+                                return;
+                              }
+
+                              if (!context.mounted) return;
+                              Navigator.pop(context);
+                              widget.onUpdated(taka);
                             },
                     ),
                   ),
