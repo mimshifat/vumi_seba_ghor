@@ -145,6 +145,13 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         icon: Icons.hourglass_empty_rounded,
         filterKey: 'অপেক্ষমাণ',
       ),
+      _DashboardStatusItem(
+        label: 'আজকের কাজ',
+        count: todayTasksCount,
+        color: AppColors.rose,
+        icon: Icons.today_rounded,
+        onTap: _openTasks,
+      ),
     ];
 
     final isWide = context.isWide;
@@ -153,36 +160,40 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       backgroundColor: AppColors.background,
       appBar: AppBar(
         title: isWide
-            ? Row(
-                children: [
-                  Text(
-                    'ড্যাশবোর্ড ওভারভিউ',
-                    style: AppTypography.headingSmall.copyWith(
-                      color: AppColors.textPrimary,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 18,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: AppColors.slate100,
-                      borderRadius:
-                          BorderRadius.circular(AppSpacing.radiusSm),
-                      border: Border.all(color: AppColors.border, width: 0.8),
-                    ),
-                    child: Text(
-                      _getTodayFormatted(),
-                      style: AppTypography.bodySmall.copyWith(
-                        color: AppColors.textSecondary,
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w600,
+            ? FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Row(
+                  children: [
+                    Text(
+                      'ড্যাশবোর্ড ওভারভিউ',
+                      style: AppTypography.headingSmall.copyWith(
+                        color: AppColors.textPrimary,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 18,
                       ),
                     ),
-                  ),
-                ],
+                    const SizedBox(width: 12),
+                    Container(
+                      padding:
+                          const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: AppColors.slate100,
+                        borderRadius:
+                            BorderRadius.circular(AppSpacing.radiusSm),
+                        border: Border.all(color: AppColors.border, width: 0.8),
+                      ),
+                      child: Text(
+                        _getTodayFormatted(),
+                        style: AppTypography.bodySmall.copyWith(
+                          color: AppColors.textSecondary,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               )
             : Row(
                 children: [
@@ -211,25 +222,31 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                       ),
                     ),
                   ),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'রজব ভূমি সেবা ঘর',
-                        style: AppTypography.headingSmall.copyWith(
-                          color: AppColors.primary,
-                          fontWeight: FontWeight.w800,
-                          fontSize: 17,
+                  Flexible(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'রজব ভূমি সেবা ঘর',
+                          style: AppTypography.headingSmall.copyWith(
+                            color: AppColors.primary,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 17,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
-                      ),
-                      Text(
-                        _getTodayFormatted(),
-                        style: AppTypography.bodySmall.copyWith(
-                          color: AppColors.textSecondary,
-                          fontSize: 11,
+                        Text(
+                          _getTodayFormatted(),
+                          style: AppTypography.bodySmall.copyWith(
+                            color: AppColors.textSecondary,
+                            fontSize: 11,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ],
               ),
@@ -279,7 +296,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   ),
                 ),
                 backgroundColor: AppColors.rose,
-                child: const Icon(Icons.notifications_none_outlined, size: 24),
+                child: const Icon(Icons.notifications_none_outlined, size: 22),
               ),
             ),
           ),
@@ -406,7 +423,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             ),
           ),
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: [
               _buildQuickActionBtn(
                 icon: Icons.post_add,
@@ -419,6 +435,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   );
                 },
               ),
+              const SizedBox(width: AppSpacing.sm),
               _buildQuickActionBtn(
                 icon: Icons.add_task,
                 label: 'নতুন কাজ',
@@ -430,6 +447,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                   );
                 },
               ),
+              const SizedBox(width: AppSpacing.sm),
               _buildQuickActionBtn(
                 icon: Icons.people_outline,
                 label: 'গ্রাহক খাতা',
@@ -439,12 +457,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                     MaterialPageRoute(builder: (ctx) => const PersonListScreen()),
                   );
                 },
-              ),
-              _buildQuickActionBtn(
-                icon: Icons.task_alt,
-                label: 'সম্পন্ন',
-                color: const Color(0xFF16A34A),
-                onTap: () => _openFilteredApplications('completed'),
               ),
             ],
           ),
@@ -459,31 +471,37 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     required Color color,
     required VoidCallback onTap,
   }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        child: Column(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.12),
-                shape: BoxShape.circle,
+    return Expanded(
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+          child: Column(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(11),
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.12),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(icon, color: color, size: 23),
               ),
-              child: Icon(icon, color: color, size: 22),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              label,
-              style: AppTypography.labelMedium.copyWith(
-                fontSize: 11.5,
-                fontWeight: FontWeight.w600,
-                color: AppColors.textPrimary,
+              const SizedBox(height: 6),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  label,
+                  style: AppTypography.labelMedium.copyWith(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textPrimary,
+                  ),
+                  maxLines: 1,
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -494,7 +512,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     required List<_DashboardStatusItem> items,
     required bool isWide,
   }) {
-    const columns = 4;
+    const columns = 3;
     final rows = <List<_DashboardStatusItem>>[];
     for (var i = 0; i < items.length; i += columns) {
       rows.add(items.sublist(
@@ -558,12 +576,12 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           const SizedBox(height: AppSpacing.md),
           for (var rowIdx = 0; rowIdx < rows.length; rowIdx++) ...[
             if (rowIdx > 0)
-              SizedBox(height: isWide ? AppSpacing.md : AppSpacing.sm),
+              SizedBox(height: isWide ? AppSpacing.md : AppSpacing.sm + 2),
             Row(
               children: [
                 for (var colIdx = 0; colIdx < rows[rowIdx].length; colIdx++) ...[
                   if (colIdx > 0)
-                    SizedBox(width: isWide ? AppSpacing.md : AppSpacing.sm),
+                    SizedBox(width: isWide ? AppSpacing.md : AppSpacing.sm + 2),
                   _buildPipelineStatusItem(
                     item: rows[rowIdx][colIdx],
                     isWide: isWide,
@@ -593,12 +611,17 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
     return Expanded(
       child: InkWell(
-        onTap: () => _openFilteredApplications(item.filterKey),
+        onTap: item.onTap ??
+            () {
+              if (item.filterKey != null) {
+                _openFilteredApplications(item.filterKey!);
+              }
+            },
         borderRadius: BorderRadius.circular(AppSpacing.radiusMd),
         child: Container(
           padding: EdgeInsets.symmetric(
-            vertical: isWide ? 14 : 11,
-            horizontal: isWide ? 10 : 4,
+            vertical: isWide ? 16 : 14,
+            horizontal: isWide ? 12 : 8,
           ),
           decoration: BoxDecoration(
             color: cardBg,
@@ -609,7 +632,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Container(
-                padding: EdgeInsets.all(isWide ? 7 : 5),
+                padding: EdgeInsets.all(isWide ? 8 : 7),
                 decoration: BoxDecoration(
                   color: isEmpty
                       ? AppColors.slate200.withValues(alpha: 0.65)
@@ -618,27 +641,27 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 ),
                 child: Icon(
                   item.icon,
-                  size: isWide ? 17 : 14,
+                  size: isWide ? 20 : 18,
                   color: isEmpty ? AppColors.slate400 : item.color,
                 ),
               ),
-              SizedBox(height: isWide ? 8 : 6),
+              SizedBox(height: isWide ? 10 : 8),
               Text(
                 BengaliDigits.toBengali(item.count),
                 style: AppTypography.headingMedium.copyWith(
                   color: countColor,
                   fontWeight: FontWeight.w800,
-                  fontSize: isWide ? 21 : 17,
+                  fontSize: isWide ? 22 : 19,
                   height: 1.1,
                 ),
               ),
-              const SizedBox(height: 3),
+              const SizedBox(height: 4),
               FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Text(
                   item.label,
                   style: AppTypography.bodySmall.copyWith(
-                    fontSize: isWide ? 12.5 : 11,
+                    fontSize: isWide ? 13 : 12,
                     fontWeight: FontWeight.w600,
                     color: labelColor,
                   ),
@@ -658,13 +681,15 @@ class _DashboardStatusItem {
   final int count;
   final Color color;
   final IconData icon;
-  final String filterKey;
+  final String? filterKey;
+  final VoidCallback? onTap;
 
   const _DashboardStatusItem({
     required this.label,
     required this.count,
     required this.color,
     required this.icon,
-    required this.filterKey,
+    this.filterKey,
+    this.onTap,
   });
 }

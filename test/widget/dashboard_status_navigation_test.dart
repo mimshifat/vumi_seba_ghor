@@ -83,7 +83,8 @@ Widget _buildTestApp(List<ApplicationWithFinancials> apps) {
     overrides: [
       applicationsWithFinancialsStreamProvider
           .overrideWith((ref) => Stream.value(apps)),
-      todayTasksCountProvider.overrideWith((ref) => Stream.value(0)),
+      todayTasksCountProvider.overrideWith((ref) => Stream.value(2)),
+      tasksStreamProvider.overrideWith((ref) => Stream.value([])),
       pendingProposalCandidatesStreamProvider
           .overrideWith((ref) => Stream.value([])),
       workTypesStreamProvider.overrideWith((ref) => Stream.value([])),
@@ -97,9 +98,9 @@ Widget _buildTestApp(List<ApplicationWithFinancials> apps) {
 }
 
 void main() {
-  group('Dashboard 8 status cards & navigation filtering', () {
+  group('Dashboard 9 status cards (3x3) & navigation filtering', () {
     testWidgets(
-      'সাম্প্রতিক ফাইলের অগ্রগতি সরানো হয়েছে এবং ৮টি স্ট্যাটাস কার্ড সঠিক ক্রমে দেখায়',
+      'সাম্প্রতিক ফাইলের অগ্রগতি সরানো হয়েছে এবং ৯টি কার্ড প্রতি সারিতে ৩টি করে সঠিক ক্রমে দেখায়',
       (tester) async {
         final apps = [
           _makeApp(id: '1', name: 'ফাইল-আবেদন', status: 'আবেদন'),
@@ -118,7 +119,7 @@ void main() {
         expect(find.text('সাম্প্রতিক ফাইলের অগ্রগতি'), findsNothing);
         expect(find.text('কোনো সাম্প্রতিক আবেদন পাওয়া যায়নি'), findsNothing);
 
-        // Verify all 8 cards appear in exact left-to-right, top-to-bottom sequence
+        // Verify all 9 cards appear in exact left-to-right, top-to-bottom 3x3 sequence
         const expectedLabels = [
           'চলমান',
           'আবেদন',
@@ -128,6 +129,7 @@ void main() {
           'সম্পন্ন',
           'নামঞ্জুর',
           'অপেক্ষমাণ',
+          'আজকের কাজ',
         ];
 
         final positions = <Offset>[];
@@ -140,18 +142,66 @@ void main() {
           positions.add(tester.getCenter(finder.last));
         }
 
-        // Row 1: চলমান, আবেদন, প্রস্তাব, শুনানি (same row, increasing X)
-        for (var i = 0; i < 3; i++) {
+        // Row 1: indices 0, 1, 2 (চলমান, আবেদন, প্রস্তাব)
+        for (var i = 0; i < 2; i++) {
           expect(positions[i].dx, lessThan(positions[i + 1].dx));
           expect((positions[i].dy - positions[i + 1].dy).abs(), lessThan(5));
         }
-        // Row 2 is below Row 1
-        expect(positions[4].dy, greaterThan(positions[0].dy));
-        // Row 2: মঞ্জুর, সম্পন্ন, নামঞ্জুর, অপেক্ষমাণ (same row, increasing X)
-        for (var i = 4; i < 7; i++) {
+        // Row 2 is below Row 1: indices 3, 4, 5 (শুনানি, মঞ্জুর, সম্পন্ন)
+        expect(positions[3].dy, greaterThan(positions[0].dy));
+        for (var i = 3; i < 5; i++) {
           expect(positions[i].dx, lessThan(positions[i + 1].dx));
           expect((positions[i].dy - positions[i + 1].dy).abs(), lessThan(5));
         }
+        // Row 3 is below Row 2: indices 6, 7, 8 (নামঞ্জুর, অপেক্ষমাণ, আজকের কাজ)
+        expect(positions[6].dy, greaterThan(positions[3].dy));
+        for (var i = 6; i < 8; i++) {
+          expect(positions[i].dx, lessThan(positions[i + 1].dx));
+          expect((positions[i].dy - positions[i + 1].dy).abs(), lessThan(5));
+        }
+
+        // Quick Actions has 3 items in one row and 'সম্পন্ন' is no longer duplicated there
+        expect(
+          find.descendant(
+            of: find.byType(DashboardScreen),
+            matching: find.text('সম্পন্ন'),
+          ),
+          findsOneWidget,
+        );
+        const quickLabels = ['নতুন আবেদন', 'নতুন কাজ', 'গ্রাহক খাতা'];
+        final quickPositions = [
+          for (final q in quickLabels)
+            tester.getCenter(
+              find.descendant(
+                of: find.byType(DashboardScreen),
+                matching: find.text(q),
+              ),
+            ),
+        ];
+        for (var i = 0; i < 2; i++) {
+          expect(quickPositions[i].dx, lessThan(quickPositions[i + 1].dx));
+          expect((quickPositions[i].dy - quickPositions[i + 1].dy).abs(),
+              lessThan(5));
+        }
+      },
+    );
+
+    testWidgets(
+      'আজকের কাজ কার্ডে ট্যাপ করলে কাজের তালিকা স্ক্রিন খোলে',
+      (tester) async {
+        await tester.pumpWidget(_buildTestApp(const []));
+        await tester.pumpAndSettle();
+
+        final todayTaskCard = find.descendant(
+          of: find.byType(DashboardScreen),
+          matching: find.text('আজকের কাজ'),
+        );
+        await tester.ensureVisible(todayTaskCard.last);
+        await tester.pumpAndSettle();
+        await tester.tap(todayTaskCard.last);
+        await tester.pumpAndSettle();
+
+        expect(find.text('করণীয় কাজ ও রিমাইন্ডার'), findsOneWidget);
       },
     );
 
