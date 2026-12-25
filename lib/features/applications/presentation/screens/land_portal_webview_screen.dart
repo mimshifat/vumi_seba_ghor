@@ -270,11 +270,21 @@ class _LandPortalWebViewScreenState
             final appSupportDir = await getApplicationSupportDirectory();
             final customUserDataFolder =
                 p.join(appSupportDir.path, 'webView2Data');
-            _sharedWindowsWebViewEnvironment = await WebViewEnvironment.create(
-              settings: WebViewEnvironmentSettings(
-                userDataFolder: customUserDataFolder,
-              ),
-            );
+            try {
+              _sharedWindowsWebViewEnvironment = await WebViewEnvironment.create(
+                settings: WebViewEnvironmentSettings(
+                  userDataFolder: customUserDataFolder,
+                  additionalBrowserArguments:
+                      '--disable-quic --allow-running-insecure-content',
+                ),
+              );
+            } catch (_) {
+              _sharedWindowsWebViewEnvironment = await WebViewEnvironment.create(
+                settings: WebViewEnvironmentSettings(
+                  userDataFolder: customUserDataFolder,
+                ),
+              );
+            }
           }
         } catch (e) {
           debugPrint('Windows WebViewEnvironment init error: $e');
@@ -338,6 +348,7 @@ class _LandPortalWebViewScreenState
       useOnRenderProcessGone: true,
       allowFileAccess: true,
       allowContentAccess: true,
+      mixedContentMode: MixedContentMode.MIXED_CONTENT_COMPATIBILITY_MODE,
       builtInZoomControls: !isWindows,
       displayZoomControls: false,
       preferredContentMode: useDesktop
@@ -521,13 +532,17 @@ class _LandPortalWebViewScreenState
     }
 
     try {
-      await ctrl.reload().timeout(const Duration(seconds: 4));
+      await ctrl.reloadFromOrigin().timeout(const Duration(seconds: 4));
     } catch (_) {
-      if (mounted && !_isDisposed) {
-        setState(() {
-          _webViewController = null;
-          _webViewInstanceKey++;
-        });
+      try {
+        await ctrl.reload().timeout(const Duration(seconds: 4));
+      } catch (_) {
+        if (mounted && !_isDisposed) {
+          setState(() {
+            _webViewController = null;
+            _webViewInstanceKey++;
+          });
+        }
       }
     }
   }
@@ -551,13 +566,31 @@ class _LandPortalWebViewScreenState
     _autofillDoneForCurrentLoginPage = false;
     if (!_canControlWebView) return;
     try {
+      if (!kIsWeb && Platform.isWindows) {
+        await _webViewController
+            ?.callDevToolsProtocolMethod(methodName: 'Network.clearBrowserCache')
+            .timeout(const Duration(seconds: 2));
+      }
+    } catch (_) {}
+    try {
       await _webViewController?.loadUrl(
         urlRequest: URLRequest(url: WebUri(LandPortalHelper.lsgLoginUrl)),
       );
-      _showSnack('পূর্বের সেশন পরিষ্কার করা হয়েছে।');
+      _showSnack('পূর্বের সেশন ও ক্যাশ পরিষ্কার করা হয়েছে।');
     } catch (_) {
       await _reloadOrRecoverWebView();
     }
+  }
+
+  Future<void> _recoverBrokenStylesheets(InAppWebViewController ctrl) async {
+    if (_isDisposed || !mounted) return;
+    try {
+      await ctrl
+          .evaluateJavascript(
+            source: LandPortalHelper.buildStylesheetRecoveryScript(),
+          )
+          .timeout(const Duration(seconds: 3));
+    } catch (_) {}
   }
 
   Future<File> _prepareTempShareFile(String fileName) async {
@@ -1136,7 +1169,7 @@ class _LandPortalWebViewScreenState
           final availableHeight =
               (MediaQuery.sizeOf(ctx).height -
                       MediaQuery.viewInsetsOf(ctx).bottom) *
-                  0.82;
+                  0.88;
           return Dialog(
             insetPadding: const EdgeInsets.all(12),
             clipBehavior: Clip.antiAlias,
@@ -1144,7 +1177,7 @@ class _LandPortalWebViewScreenState
               borderRadius: BorderRadius.circular(AppSpacing.radiusLg),
             ),
             child: SizedBox(
-              height: availableHeight.clamp(240.0, 760.0),
+              height: availableHeight.clamp(280.0, 900.0),
               child: Column(
                 children: [
                   Container(
@@ -1187,6 +1220,10 @@ class _LandPortalWebViewScreenState
                       webViewEnvironment: _sharedWindowsWebViewEnvironment,
                       initialSettings: _buildSettings(),
                       onWebViewCreated: (c) => popupCtrl = c,
+                      onLoadStop: (c, _) async {
+                        await Future.delayed(const Duration(milliseconds: 350));
+                        await _recoverBrokenStylesheets(c);
+                      },
                       onDownloadStartRequest: (c, req) =>
                           _handleDownload(req, sourceController: c),
                       onPrintRequest: (c, _, __) async {
@@ -1590,6 +1627,12 @@ class _LandPortalWebViewScreenState
                                     );
                                     if (!mounted || _isDisposed) return;
                                     await _runAutofill();
+                                  } else {
+                                    await Future.delayed(
+                                      const Duration(milliseconds: 350),
+                                    );
+                                    if (!mounted || _isDisposed) return;
+                                    await _recoverBrokenStylesheets(controller);
                                   }
                                 },
                                 onReceivedError: (controller, request, error) {
@@ -1681,7 +1724,8 @@ class _LandPortalWebViewScreenState
                                   if (!mounted || _isDisposed) return false;
                                   final targetUrl =
                                       createWindowAction.request.url;
-                                  if (createWindowAction.windowId > 0) {
+                                  if (createWindowAction.windowId > 0 &&
+                                      !_isPopupOpen) {
                                     // showDialog-এ await করলে onCreateWindow আটকে গিয়ে ডেডলক হয়;
                                     // তাই ডায়ালগ অ্যাসিঙ্ক্রোনাসভাবে চালু করে তাৎক্ষণিক true রিটার্ন করা হয়।
                                     unawaited(

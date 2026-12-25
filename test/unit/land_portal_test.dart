@@ -90,6 +90,7 @@ void main() {
       expect(LandPortalHelper.isInternalWebScheme('http'), isTrue);
       expect(LandPortalHelper.isInternalWebScheme('blob'), isTrue);
       expect(LandPortalHelper.isInternalWebScheme('data'), isTrue);
+      expect(LandPortalHelper.isInternalWebScheme('javascript'), isTrue);
       expect(LandPortalHelper.isInternalWebScheme('intent'), isFalse);
       expect(LandPortalHelper.isInternalWebScheme('tel'), isFalse);
 
@@ -109,6 +110,14 @@ void main() {
         LandPortalHelper.extractIntentFallbackUrl('https://land.gov.bd'),
         isNull,
       );
+    });
+
+    test('buildStylesheetRecoveryScript নিরাপদ CSS রিকভারি স্ক্রিপ্ট তৈরি করে', () {
+      final script = LandPortalHelper.buildStylesheetRecoveryScript();
+      expect(script, contains('link[rel~="stylesheet"]'));
+      expect(script, contains('rojobRetried'));
+      expect(script, contains('SecurityError'));
+      expect(script, contains('_rojob_cb='));
     });
 
     test('portalSessionOrigins কেবল পোর্টাল ও সংশ্লিষ্ট SSO ডোমেইন ফেরত দেয়', () {

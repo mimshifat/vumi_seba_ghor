@@ -82,7 +82,8 @@ class LandPortalHelper {
         s == 'https' ||
         s == 'about' ||
         s == 'blob' ||
-        s == 'data';
+        s == 'data' ||
+        s == 'javascript';
   }
 
   /// `intent://...` URL থেকে `S.browser_fallback_url` বের করে (যদি থাকে)।
@@ -185,6 +186,73 @@ class LandPortalHelper {
       foundInputs: false,
       error: String(e)
     });
+  }
+})();
+''';
+  }
+
+  /// পেজে কোনো `<link rel="stylesheet">` লোড হতে ব্যর্থ হলে (যেমন মিশ্র HTTP/HTTPS কন্টেন্ট,
+  /// QUIC ড্রপ বা ভাঙা ক্যাশের কারণে) কেবল সেই ব্যর্থ স্টাইলশিটগুলো একবার ক্যাশ-বাস্টার সহ রিট্রাই করে।
+  static String buildStylesheetRecoveryScript() {
+    return '''
+(function() {
+  try {
+    var links = Array.prototype.slice.call(
+      document.querySelectorAll('link[rel~="stylesheet"]')
+    );
+    if (!links.length) return JSON.stringify({ checked: 0, retried: 0 });
+
+    var retried = 0;
+    var isHttpsPage = window.location && window.location.protocol === 'https:';
+
+    for (var i = 0; i < links.length; i++) {
+      var link = links[i];
+      var rawHref = link.getAttribute('href') || '';
+      if (!rawHref || link.disabled || link.dataset.rojobRetried === '1') {
+        continue;
+      }
+
+      var failed = false;
+      var sheet = link.sheet;
+      if (!sheet) {
+        failed = true;
+      } else {
+        try {
+          var rules = sheet.cssRules;
+          if (rules && rules.length === 0) {
+            failed = true;
+          }
+        } catch (e) {
+          // Cross-origin stylesheet throws SecurityError when loaded successfully.
+          if (!e || e.name !== 'SecurityError') {
+            failed = true;
+          }
+        }
+      }
+
+      if (!failed) continue;
+
+      link.dataset.rojobRetried = '1';
+      var nextHref = link.href || rawHref;
+      if (isHttpsPage && nextHref.indexOf('http://') === 0) {
+        nextHref = 'https://' + nextHref.substring(7);
+      }
+      var sep = nextHref.indexOf('?') === -1 ? '?' : '&';
+      var retryLink = document.createElement('link');
+      retryLink.rel = 'stylesheet';
+      retryLink.type = 'text/css';
+      retryLink.dataset.rojobRetried = '1';
+      retryLink.href = nextHref + sep + '_rojob_cb=' + Date.now();
+      if (link.media) retryLink.media = link.media;
+      if (link.parentNode) {
+        link.parentNode.insertBefore(retryLink, link.nextSibling);
+        retried++;
+      }
+    }
+
+    return JSON.stringify({ checked: links.length, retried: retried });
+  } catch (e) {
+    return JSON.stringify({ checked: 0, retried: 0, error: String(e) });
   }
 })();
 ''';
